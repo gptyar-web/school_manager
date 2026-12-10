@@ -216,3 +216,9 @@ a { color: inherit; }
   .inline-book-form, .inline-review-form { flex-wrap: wrap; min-width: 220px; }
   .table-wrap table { min-width: 540px; }
 }
+
+.mfa-setup { display: grid; gap: 14px; text-align: right; }
+.mfa-setup p { color: var(--muted); font-size: 12px; line-height: 1.9; }
+.mfa-qr { display: block; width: min(220px, 100%); aspect-ratio: 1; margin: 0 auto; padding: 10px; background: #fff; border: 1px solid var(--line); border-radius: 12px; }
+.mfa-secret { display: grid; gap: 6px; padding: 10px; background: var(--surface-soft); border-radius: 9px; font-size: 11px; }
+.mfa-secret code { overflow-wrap: anywhere; direction: ltr; text-align: left; color: var(--text); }

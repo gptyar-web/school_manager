@@ -45,6 +45,7 @@ export async function getMyContext(user) {
       const me = !legacyError ? legacy?.me : null;
       const roleMap = { admin: "kh2_admin", deputy: "deputy", teacher: "teacher", student: "student", gate: "gate_representative" };
       const roleKey = roleMap[me?.role];
+      const capabilities = roleKey === "teacher" ? ["dashboard:read", "ledger:manage"] : fallbackCapabilities(roleKey);
       const gateDisabled = me?.role === "gate" && me?.gate_revoked_at && !me?.gate_assigned_at;
       if (me && roleKey && !gateDisabled) {
         return {
@@ -53,7 +54,7 @@ export async function getMyContext(user) {
           profile: { ...me, source_system: "kh2", active: true },
           roles: [{
             role_key: roleKey, scope_type: "school", scope_id: null,
-            source_system: "kh2", capabilities: fallbackCapabilities(roleKey)
+            source_system: "kh2", capabilities
           }],
           pending_roles: [],
           access_state: "active",
@@ -184,4 +185,36 @@ export async function changeInitialPassword(currentPassword, newPassword) {
 export async function signOut() {
   const { error } = await getSupabase().auth.signOut({ scope: "local" });
   if (error) throw error;
+}
+
+
+export async function enrollManagerTotp() {
+  const supabase = getSupabase();
+  const { data, error } = await supabase.auth.mfa.enroll({
+    factorType: "totp",
+    issuer: "School Manager",
+    friendlyName: "School Manager " + Date.now()
+  });
+  if (error) throw error;
+  const factorId = data?.id;
+  if (!factorId || !data?.totp?.qr_code || !data?.totp?.secret) throw new Error("MFA_ENROLLMENT_INVALID");
+  const { data: challenge, error: challengeError } = await supabase.auth.mfa.challenge({ factorId });
+  if (challengeError) throw challengeError;
+  return {
+    factorId,
+    challengeId: challenge?.id,
+    qrCode: data.totp.qr_code,
+    secret: data.totp.secret,
+    uri: data.totp.uri
+  };
+}
+
+export async function verifyEnrolledTotp(factorId, challengeId, code) {
+  const { error } = await getSupabase().auth.mfa.verify({
+    factorId,
+    challengeId,
+    code: normalizeDigits(code).trim()
+  });
+  if (error) throw error;
+  return getMfaAssurance();
 }

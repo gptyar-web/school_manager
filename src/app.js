@@ -1,7 +1,7 @@
 import { getSupabase } from "./lib/supabase.js";
 import {
   signIn, getMyContext, getCurrentSession, getCurrentUser, getMfaAssurance,
-  getVerifiedTotpFactors, verifyManagerTotp, changeInitialPassword, signOut
+  getVerifiedTotpFactors, verifyManagerTotp, enrollManagerTotp, verifyEnrolledTotp, changeInitialPassword, signOut
 } from "./services/auth.js";
 import { loadDashboard, loadNotifications, markNotificationRead } from "./services/dashboard.js";
 import { roleLabel } from "./domain/permissions.js";
@@ -15,7 +15,7 @@ const state = {
   user: null, session: null, context: null, dashboard: null, dashboardError: "",
   notifications: [], notificationError: "", showNotifications: false, loading: false,
   loginError: "", mfaError: "", mfaFactors: [], sidebarOpen: false, theme: "light",
-  toast: "", view: "login", activeModule: "dashboard", moduleArgs: {}, moduleData: null, moduleError: "", moduleLoading: false
+  toast: "", view: "login", mfaEnrollment: null, activeModule: "dashboard", moduleArgs: {}, moduleData: null, moduleError: "", moduleLoading: false
 };
 
 const ICONS = {
@@ -88,13 +88,22 @@ function renderAccessState() {
 
 function renderMfa() {
   const hasFactor = state.mfaFactors.length > 0;
+  const enrollment = state.mfaEnrollment;
+  const enrollmentPanel = enrollment
+    ? '<div class="mfa-setup"><p>کد QR را با برنامه احراز هویت اسکن کنید. اگر امکان اسکن ندارید، کلید زیر را به‌صورت دستی وارد کنید.</p>' +
+      '<img class="mfa-qr" src="' + escapeHtml(enrollment.qrCode) + '" alt="کد QR احراز هویت">' +
+      '<div class="mfa-secret"><span>کلید دستی</span><code dir="ltr">' + escapeHtml(enrollment.secret) + '</code></div>' +
+      '<form id="mfa-enroll-form"><input type="hidden" name="factor_id" value="' + escapeHtml(enrollment.factorId) + '">' +
+      '<input type="hidden" name="challenge_id" value="' + escapeHtml(enrollment.challengeId || "") + '">' +
+      '<label class="field">کد شش‌رقمی برنامه احراز هویت<span class="input-wrap">' + icon("lock") + '<input name="code" inputmode="numeric" autocomplete="one-time-code" dir="ltr" maxlength="8" required></span></label>' +
+      '<button class="primary-button" type="submit">تأیید و فعال‌سازی MFA</button></form></div>'
+    : hasFactor
+      ? '<form id="mfa-form"><label class="field">کد شش‌رقمی برنامه احراز هویت<span class="input-wrap">' + icon("lock") + '<input name="code" inputmode="numeric" autocomplete="one-time-code" dir="ltr" maxlength="8" required></span></label><button class="primary-button" type="submit">تأیید و ادامه</button></form>'
+      : '<div class="notice warning">برای این حساب هنوز عامل TOTP تأییدشده‌ای وجود ندارد. ابتدا برنامه احراز هویت را متصل و کد آن را تأیید کنید.</div><button class="primary-button" data-action="enroll-mfa" type="button">راه‌اندازی احراز هویت دومرحله‌ای</button>';
   root.innerHTML = '<main class="center-page"><section class="center-card"><img src="./assets/logo.svg" alt=""><h1>تأیید دومرحله‌ای مدیر</h1>' +
     '<p>برای دسترسی مدیریتی، سطح اطمینان AAL2 الزامی است. این کنترل در سمت سرور نیز اعمال می‌شود.</p>' +
     (state.mfaError ? '<div class="notice error">' + escapeHtml(state.mfaError) + "</div>" : "") +
-    (hasFactor
-      ? '<form id="mfa-form"><label class="field">کد شش‌رقمی برنامه احراز هویت<span class="input-wrap">' + icon("lock") + '<input name="code" inputmode="numeric" autocomplete="one-time-code" dir="ltr" maxlength="8" required></span></label><button class="primary-button" type="submit">تأیید و ادامه</button></form>'
-      : '<div class="notice warning">برای این حساب عامل TOTP تأییدشده‌ای پیدا نشد. ابتدا MFA را در Supabase Auth برای حساب مدیر فعال کنید؛ تا آن زمان دسترسی مدیریتی مسدود می‌ماند.</div>') +
-    '<button class="text-button" data-action="logout">خروج از حساب</button></section></main>';
+    enrollmentPanel + '<button class="text-button" data-action="logout">خروج از حساب</button></section></main>';
 }
 
 function renderPasswordChange() {
@@ -329,7 +338,9 @@ function friendlyError(error) {
     AUTH_USER_UNAVAILABLE: "اعتبارسنجی حساب انجام نشد. دوباره وارد شوید.",
     SUPABASE_SDK_UNAVAILABLE: "کتابخانه اتصال به Supabase بارگیری نشد. اتصال اینترنت را بررسی کنید.",
     SUPABASE_CONFIG_MISSING: "تنظیمات اتصال Supabase کامل نیست.",
-    MFA_FACTOR_MISSING: "برای حساب مدیر عامل MFA تأییدشده وجود ندارد.",
+    MFA_FACTOR_MISSING: "برای حساب مدیر عامل عامل MFA تأییدشده وجود ندارد.",
+    MFA_ENROLLMENT_INVALID: "اطلاعات راه‌اندازی MFA از سرور کامل دریافت نشد.",
+    mfa_verification_failed: "کد احراز هویت صحیح نیست؛ دوباره تلاش کنید.",
     MFA_REQUIRED: "برای ادامه، تأیید دومرحله‌ای مدیر الزامی است.",
     ACCOUNT_NOT_READY: "ابتدا رمز اولیه حساب را تغییر دهید.",
     WRONG_PASSWORD: "رمز فعلی صحیح نیست.",
@@ -386,6 +397,11 @@ async function handleClick(event) {
       await openModule("appointments");
     } else if (action === "export-report") {
       downloadRowsCsv(state.moduleData?.rows || []);
+    } else if (action === "enroll-mfa") {
+      state.mfaError = "";
+      state.mfaEnrollment = await enrollManagerTotp();
+      state.view = "mfa";
+      render();
     } else if (action === "toggle-password") {
       const input = document.getElementById("login-password");
       if (input) input.type = input.type === "password" ? "text" : "password";
@@ -522,7 +538,20 @@ async function handleModuleForm(event, form) {
 async function handleSubmit(event) {
   const form = event.target;
   if (!(form instanceof HTMLFormElement)) return;
-  if (form.dataset.moduleForm) {
+  if (form.id === "mfa-enroll-form") {
+    event.preventDefault();
+    try {
+      const data = new FormData(form);
+      await verifyEnrolledTotp(data.get("factor_id"), data.get("challenge_id"), data.get("code"));
+      state.mfaEnrollment = null;
+      state.mfaError = "";
+      await applyAccessGates();
+    } catch (error) {
+      state.mfaError = friendlyError(error);
+      state.view = "mfa";
+      render();
+    }
+  } else if (form.dataset.moduleForm) {
     event.preventDefault();
     try { await handleModuleForm(event, form); }
     catch (error) { showToast(friendlyError(error)); }
