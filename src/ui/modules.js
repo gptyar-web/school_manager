@@ -157,11 +157,17 @@ function renderTeachers(data) {
 
 function renderClasses(data) {
   const core = data?.bootstrap || {}, classes = safeList(core.classes), members = safeList(core.classStudents);
-  const grades = new Map(safeList(core.grades).map(x => [x.id, x.title]));
-  return page("کلاس‌ها و پایه‌ها", "نمایش کلاس‌ها و تعداد عضویت‌های قابل مشاهده",
-    table(["کلاس", "پایه", "سال تحصیلی", "دانش‌آموزان"], classes.map(item => [
-      e(item.title), e(grades.get(item.grade_id) || "—"), e(item.academic_year || "—"), formatNumber(members.filter(x => x.class_id === item.id).length)
-    ]))
+  const grades = new Map(safeList(core.grades).map(x => [x.id, x.title])), people = profileMap(core);
+  const representatives = safeList(core.representatives);
+  return page("کلاس‌ها و پایه‌ها", "نمایش کلاس‌ها، تعداد عضویت‌ها و نماینده فعال هر کلاس",
+    table(["کلاس", "پایه", "سال تحصیلی", "دانش‌آموزان", "نماینده کلاس"], classes.map(item => {
+      const rep = representatives.find(x => x.class_id === item.id && x.active !== false);
+      return [
+        e(item.title), e(grades.get(item.grade_id) || "—"), e(item.academic_year || "—"),
+        formatNumber(members.filter(x => x.class_id === item.id).length),
+        e(people.get(rep?.student_id)?.full_name || "—")
+      ];
+    }))
   );
 }
 
