@@ -179,13 +179,13 @@ export async function runModuleAction(action, payload = {}) {
   const supabase = getSupabase();
   switch (action) {
     case "save-attendance":
-      return rpc("save_attendance", {
+      return rpc("sm_save_attendance", {
         p_class: payload.class_id, p_subject: payload.subject_id, p_date: payload.attendance_date,
         p_schedule: payload.schedule_entry_id || null,
         p_records: [{ student_id: payload.student_id, status: payload.status, delay_minutes: Number(payload.delay_minutes || 0), note: payload.note || "" }]
       });
     case "save-score":
-      return rpc("save_score", {
+      return rpc("sm_save_score", {
         p_student: payload.student_id, p_class: payload.class_id, p_subject: payload.subject_id,
         p_period: payload.period,
         p_continuous: payload.continuous_score === "" ? null : Number(payload.continuous_score),

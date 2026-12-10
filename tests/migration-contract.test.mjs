@@ -20,3 +20,13 @@ test("legacy role import keeps KH2 administrator pending for explicit approval",
   assert.match(sql, /same_supabase_auth_uuid/i);
   assert.match(sql, /kh2_staff_profiles:deputy/i);
 });
+
+test("school manager write guards validate class membership before legacy writes", async () => {
+  const sql = await readFile(new URL("../supabase/migrations/20261210130000_school_manager_write_guards.sql", import.meta.url), "utf8");
+  assert.match(sql, /create or replace function public\.sm_save_score/i);
+  assert.match(sql, /create or replace function public\.sm_save_attendance/i);
+  assert.match(sql, /STUDENT_NOT_IN_CLASS/i);
+  assert.match(sql, /public\.class_students/i);
+  assert.match(sql, /grant execute .* to authenticated/is);
+  assert.doesNotMatch(sql, /\b(DROP|TRUNCATE)\s+(TABLE|SCHEMA|FUNCTION|POLICY)/i);
+});

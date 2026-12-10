@@ -43,6 +43,7 @@ export function getVisibleModules(context) {
   const kh2Only = context?.profile?.source_system === "kh2";
   return NAV.filter(item => {
     if (kh2Only && !item.kh2) return false;
+    if (kh2Only && context?.profile?.role === "deputy" && !context?.profile?.gate_assigned_at && ["students", "delays", "appeals"].includes(item.id)) return false;
     if (!kh2Only && ["delays", "appeals", "ledger"].includes(item.id) &&
       !hasCapability(context, "users:manage") &&
       !(context?.roles || []).some(role => role.source_system === "kh2")) return false;
@@ -324,7 +325,7 @@ function renderAppointments(data, context) {
   ]);
   const appointmentRows = appointments.map(a => {
     const slot = slotMap.get(a.slot_id) || {};
-    const action = hasCapability(context, "users:manage")
+    const action = (hasCapability(context, "users:manage") || hasCapability(context, "appointments:manage") || context?.profile?.role === "teacher")
       ? '<button class="small-button" data-action="appointment-status" data-id="' + e(a.id) + '" data-status="approved">تأیید</button> <button class="small-button secondary" data-action="appointment-status" data-id="' + e(a.id) + '" data-status="rejected">رد</button>'
       : "—";
     return [e(a.subject), e((slot.date || "—") + " " + (slot.start_time || "")), e(a.status), action];
@@ -358,7 +359,7 @@ function renderSearch(data) {
   const results = Array.isArray(raw) ? raw : safeList(raw?.results || raw?.items);
   return page("جست‌وجوی سراسری", "جست‌وجو در منابعی که RPC برای این حساب مجاز می‌داند",
     '<form data-module-form="global-search" class="module-search"><input name="query" value="' + e(data?.query || "") + '" placeholder="نام، کلاس، درس، تکلیف یا آزمون" required><button class="primary-button compact" type="submit">جست‌وجو</button></form>' +
-    (results.length ? table(["نوع", "عنوان", "جزئیات"], results.map(x => [e(x.type || x.entity_type || "—"), e(x.title || x.full_name || x.name || "—"), e(x.subtitle || x.description || x.class_name || "—")])) :
+    (results.length ? table(["نوع", "عنوان", "جزئیات"], results.map(x => [e(x.type || x.entity_type || x.category || "—"), e(x.title || x.full_name || x.name || "—"), e(x.subtitle || x.description || x.class_name || "—")])) :
       empty(data?.query ? "نتیجه‌ای پیدا نشد." : "عبارت جست‌وجو را وارد کنید."))
   );
 }
@@ -450,13 +451,13 @@ function renderInbox(data) {
 }
 
 function renderStudentProfile(data) {
-  const p = data?.profile || {}, profile = p.profile || {};
+  const p = data?.profile || {}, profile = p.profile || {}, subjects = new Map(safeList(data?.bootstrap?.subjects).map(x => [x.id, x.title]));
   return page("پرونده دانش‌آموز", profile.full_name || "پرونده",
     '<div class="stats-grid"><article class="stat-card"><div class="stat-top">غیبت و موارد ثبت‌شده</div><div class="stat-value">' + formatNumber(p.attendance_summary?.total) + '</div></article>' +
     '<article class="stat-card"><div class="stat-top">غیبت غیرموجه</div><div class="stat-value">' + formatNumber(p.attendance_summary?.unexcused) + '</div></article>' +
     '<article class="stat-card"><div class="stat-top">تأخیر در جلسه</div><div class="stat-value">' + formatNumber(p.attendance_summary?.late) + '</div></article></div>' +
     card("مشخصات و کلاس‌ها", table(["عنوان", "سال تحصیلی"], safeList(p.classes).map(x => [e(x.title), e(x.academic_year)]))) +
-    card("نمرات", table(["نوبت", "درس", "تکوینی", "پایانی", "نهایی"], safeList(p.scores).map(x => [e(x.period), e(x.subject_id), formatNumber(x.continuous_score), formatNumber(x.final_score), formatNumber(x.lesson_score)]))) +
+    card("نمرات", table(["نوبت", "درس", "تکوینی", "پایانی", "نهایی"], safeList(p.scores).map(x => [e(x.period), e(subjects.get(x.subject_id) || x.subject_id), formatNumber(x.continuous_score), formatNumber(x.final_score), formatNumber(x.lesson_score)]))) +
     card("حضور و غیاب آموزشی", table(["تاریخ", "وضعیت", "دقیقه", "توضیح"], safeList(p.attendance).slice(0, 50).map(x => [displayDate(x.attendance_date), e(x.status), formatNumber(x.delay_minutes), e(x.note || "—")])))
   );
 }
