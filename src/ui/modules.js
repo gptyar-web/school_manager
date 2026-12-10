@@ -4,56 +4,68 @@ import { escapeHtml, formatDate, formatDateTime, formatNumber } from "../utils/f
 const e = escapeHtml;
 const ROLE_LABELS = { admin: "مدیر اجرایی", deputy: "معاون", teacher: "دبیر", student: "دانش‌آموز", gate: "نماینده درب", manager: "مدیر کل" };
 const TITLES = {
-  dashboard: "داشبورد", students: "دانش‌آموزان", teachers: "دبیران", staff: "کارکنان اجرایی", classes: "کلاس‌ها", behavior: "رفتار و انضباط", "question-bank": "بانک سؤال",
-  grades: "نمرات و کارنامه", attendance: "حضور و غیاب", delays: "تأخیرهای ورود", appeals: "اعتراض‌ها",
+  dashboard: "داشبورد", "dashboard-kh2": "داشبورد اجرایی", students: "دانش‌آموزان", "students-kh2": "دانش‌آموزان اجرایی", teachers: "دبیران", staff: "کارکنان اجرایی", classes: "کلاس‌ها", behavior: "رفتار و انضباط", "question-bank": "بانک سؤال",
+  grades: "نمرات و کارنامه", "grades-kh2": "نمرات سامانه اجرایی", attendance: "حضور و غیاب", "attendance-kh2": "حضور دفتر دیجیتال", delays: "تأخیرهای ورود", appeals: "اعتراض‌ها",
   assignments: "تکالیف", exams: "آزمون‌ها", "exam-session": "شرکت در آزمون", timetable: "برنامه هفتگی",
   calendar: "تقویم مدرسه", forms: "فرم‌ها", "form-fill": "تکمیل فرم", polls: "نظرسنجی‌ها",
   "poll-results": "نتایج نظرسنجی", extracurricular: "فوق‌برنامه", appointments: "ملاقات اولیا",
-  reports: "گزارش‌ها", search: "جست‌وجوی سراسری", inbox: "صندوق پیام", ledger: "دفتر دیجیتال",
+  reports: "گزارش‌ها", "reports-kh2": "گزارش‌های اجرایی", "student-profile-kh2": "پرونده اجرایی دانش‌آموز", search: "جست‌وجوی سراسری", inbox: "صندوق پیام", ledger: "دفتر دیجیتال",
   "student-profile": "پرونده دانش‌آموز", "school-bells": "زنگ‌ها و ارتباطات", settings: "تنظیمات"
 };
 const NAV = [
-  { id: "dashboard", label: "داشبورد", group: "عمومی", icon: "grid", caps: ["dashboard:read"], kh2: true },
+  { id: "dashboard", label: "داشبورد", group: "عمومی", icon: "grid", caps: ["dashboard:read"], kh2: false },
+  { id: "dashboard-kh2", label: "داشبورد اجرایی", group: "عمومی", icon: "grid", caps: ["dashboard:read"], kh2: true },
   { id: "search", label: "جست‌وجوی سراسری", group: "عمومی", icon: "search", caps: ["dashboard:read"], kh2: false },
-  { id: "students", label: "دانش‌آموزان", group: "آموزشی", icon: "users", caps: ["students:read", "students:read:assigned", "profile:read:self"], kh2: true },
+  { id: "students", label: "دانش‌آموزان", group: "آموزشی", icon: "users", caps: ["students:read", "students:read:assigned", "profile:read:self"], kh2: false },
+  { id: "students-kh2", label: "دانش‌آموزان اجرایی", group: "آموزشی", icon: "users", caps: ["students:read", "delays:create:others"], kh2: true },
   { id: "teachers", label: "دبیران", group: "آموزشی", icon: "teacher", caps: ["users:manage", "classes:read"], kh2: false },
   { id: "staff", label: "کارکنان اجرایی", group: "اجرایی", icon: "users", caps: ["students:read", "ledger:manage", "users:manage"], kh2: true },
   { id: "classes", label: "کلاس‌ها و پایه‌ها", group: "آموزشی", icon: "school", caps: ["classes:read", "class:read"], kh2: false },
-  { id: "grades", label: "نمرات و کارنامه", group: "آموزشی", icon: "check", caps: ["grades:write", "grades:read:self"], kh2: true },
-  { id: "attendance", label: "حضور و غیاب", group: "آموزشی", icon: "calendar", caps: ["attendance:write", "attendance:manage", "attendance:read:self"], kh2: true },
+  { id: "grades", label: "نمرات و کارنامه", group: "آموزشی", icon: "check", caps: ["grades:write", "grades:read:self"], kh2: false },
+  { id: "grades-kh2", label: "نمرات سامانه اجرایی", group: "آموزشی", icon: "check", caps: ["grades:read:self", "users:manage"], kh2: true },
+  { id: "attendance", label: "حضور و غیاب", group: "آموزشی", icon: "calendar", caps: ["attendance:write", "attendance:manage", "attendance:read:self"], kh2: false },
+  { id: "attendance-kh2", label: "حضور دفتر دیجیتال", group: "آموزشی", icon: "calendar", caps: ["attendance:read:self"], kh2: true },
   { id: "behavior", label: "رفتار و انضباط", group: "آموزشی", icon: "check", caps: ["students:read:assigned", "profile:read:self", "users:manage"], kh2: false },
   { id: "assignments", label: "تکالیف", group: "آموزشی", icon: "book", caps: ["assignments:manage", "assignments:submit"], kh2: false },
   { id: "exams", label: "آزمون‌ها", group: "آموزشی", icon: "check", caps: ["exams:manage", "exams:take"], kh2: false },
   { id: "question-bank", label: "بانک سؤال", group: "آموزشی", icon: "book", caps: ["exams:manage"], kh2: false },
-  { id: "timetable", label: "برنامه هفتگی", group: "آموزشی", icon: "calendar", caps: ["classes:read", "class:read", "ledger:manage"], kh2: false },
+  { id: "timetable", label: "برنامه هفتگی", group: "آموزشی", icon: "calendar", caps: ["classes:read", "class:read"], kh2: false },
   { id: "delays", label: "تأخیرهای ورود", group: "اجرایی", icon: "clock", caps: ["delays:manage", "delays:read:own", "delays:create:others", "appeals:review:limited", "appeals:create"], kh2: true },
   { id: "appeals", label: "اعتراض‌های تأخیر", group: "اجرایی", icon: "message", caps: ["delays:manage", "delays:read:own", "appeals:review:limited", "appeals:create"], kh2: true },
   { id: "ledger", label: "دفتر دیجیتال دبیر", group: "اجرایی", icon: "book", caps: ["ledger:manage"], kh2: true },
-  { id: "inbox", label: "اعلان‌ها و پیام‌ها", group: "ارتباطات", icon: "bell", caps: ["dashboard:read"], kh2: true },
+  { id: "inbox", label: "اعلان‌ها و پیام‌ها", group: "ارتباطات", icon: "bell", caps: ["dashboard:read"], kh2: false },
+  { id: "inbox-kh2", label: "صندوق پیام اجرایی", group: "ارتباطات", icon: "bell", caps: ["dashboard:read"], kh2: true },
   { id: "calendar", label: "تقویم مدرسه", group: "ارتباطات", icon: "calendar", caps: ["dashboard:read"], kh2: false },
   { id: "forms", label: "فرم‌ها", group: "ارتباطات", icon: "file", caps: ["dashboard:read"], kh2: false },
   { id: "polls", label: "نظرسنجی‌ها", group: "ارتباطات", icon: "message", caps: ["dashboard:read"], kh2: false },
   { id: "extracurricular", label: "فوق‌برنامه", group: "امور مدرسه", icon: "school", caps: ["dashboard:read"], kh2: false },
   { id: "appointments", label: "ملاقات اولیا", group: "امور مدرسه", icon: "calendar", caps: ["dashboard:read"], kh2: false },
-  { id: "reports", label: "گزارش‌ها", group: "مدیریت", icon: "chart", caps: ["reports:read"], kh2: true },
+  { id: "reports", label: "گزارش‌ها", group: "مدیریت", icon: "chart", caps: ["reports:read"], kh2: false },
+  { id: "reports-kh2", label: "گزارش‌های اجرایی", group: "مدیریت", icon: "chart", caps: ["reports:read"], kh2: true },
   { id: "school-bells", label: "زنگ‌ها و پیام‌رسان‌ها", group: "مدیریت", icon: "bell", caps: ["users:manage"], kh2: true },
-  { id: "access-review", label: "تأیید نقش‌های واردشده", group: "مدیریت", icon: "check", caps: ["users:manage"], kh2: true },
+  { id: "access-review", label: "تأیید نقش‌های واردشده", group: "مدیریت", icon: "check", caps: ["users:manage"], kh2: false },
   { id: "settings", label: "تنظیمات سامانه", group: "مدیریت", icon: "settings", caps: ["users:manage"], kh2: false }
 ];
 
 export function moduleTitle(key) { return TITLES[key] || "سامانه مدرسه"; }
 export function getVisibleModules(context) {
   const kh2Only = context?.profile?.source_system === "kh2";
+  const kh2RoleKeys = (context?.roles || []).filter(role => role.source_system === "kh2").map(role => role.role_key);
+  const hasKh2Role = kh2RoleKeys.length > 0;
   return NAV.filter(item => {
     if (kh2Only && !item.kh2) return false;
-    if (kh2Only && context?.profile?.role === "deputy" && !context?.profile?.gate_assigned_at && ["students", "delays", "appeals"].includes(item.id)) return false;
-    if (kh2Only && context?.profile?.role === "teacher" && item.id === "students") return false;
     if (item.id === "access-review" && context?.profile?.role !== "manager") return false;
-    if (kh2Only && context?.profile?.role !== "student" && ["grades", "attendance"].includes(item.id)) return false;
-    if (!kh2Only && ["delays", "appeals", "ledger"].includes(item.id) &&
-      !hasCapability(context, "users:manage") &&
-      !(context?.roles || []).some(role => role.source_system === "kh2")) return false;
-    return item.caps.some(capability => hasCapability(context, capability));
+    if (item.id === "school-bells") {
+      return hasCapability(context, "users:manage", { sourceSystem: "system" }) ||
+        hasCapability(context, "users:manage", { sourceSystem: "kh2" });
+    }
+    if (item.id === "students-kh2" && !(kh2RoleKeys.includes("manager") || kh2RoleKeys.includes("gate_representative") || context?.profile?.gate_assigned_at)) return false;
+    if (item.id === "grades-kh2" && !(kh2RoleKeys.includes("manager") || kh2RoleKeys.includes("student"))) return false;
+    if (item.id === "attendance-kh2" && !kh2RoleKeys.includes("student")) return false;
+    if (!kh2Only && item.kh2 && !hasKh2Role) return false;
+    if (item.kh2 && !item.caps.some(capability => hasCapability(context, capability, { sourceSystem: "kh2" }))) return false;
+    if (!item.kh2 && !item.caps.some(capability => hasCapability(context, capability, { sourceSystem: "system" }))) return false;
+    return true;
   });
 }
 export function renderNavigation(context, active) {
@@ -172,6 +184,7 @@ function renderClasses(data) {
 }
 
 function renderGrades(data, context) {
+  if (data?.overview) return page("نمرات اجرایی", "دانش‌آموز را برای مشاهده نمرات ثبت‌شده انتخاب کنید.", card("انتخاب دانش‌آموز", '<form data-module-form="kh2-student-grades" class="inline-book-form">' + select("student_id", safeList(data.overview.students), x => x.full_name) + '<button class="small-button" type="submit">نمایش نمرات</button></form>'));
   if (data?.coursework) return page("نمرات و دفتر دیجیتال", "نمرات ثبت‌شده در دفتر دبیران",
     table(["تاریخ", "درس", "دبیر", "نمره"], safeList(data.coursework.entries).filter(x => x.score != null).map(x => [displayDate(x.date_on), e(x.subject), e(x.teacher_name), formatNumber(x.score)])));
   if (data?.grades) return page("نمرات اجرایی", "نمرات ثبت‌شده در سامانه اجرایی",
@@ -692,12 +705,12 @@ function renderAccessReview(data) {
 export function renderModule(key, data, context) {
   if (data?.unavailable) return page(moduleTitle(key), "این بخش به منبع مربوط متصل نیست.", '<div class="notice warning">' + e(data.message) + '</div>');
   if (key === "dashboard") return renderKh2Dashboard(data, context);
-  if (key === "students") return renderStudents(data);
+  if (key === "students" || key === "students-kh2") return renderStudents(data);
   if (key === "teachers") return renderTeachers(data);
   if (key === "staff") return renderStaff(data);
   if (key === "classes") return renderClasses(data);
-  if (key === "grades") return renderGrades(data, context);
-  if (key === "attendance") return renderAttendance(data, context);
+  if (key === "grades" || key === "grades-kh2") return renderGrades(data, context);
+  if (key === "attendance" || key === "attendance-kh2") return renderAttendance(data, context);
   if (key === "behavior") return renderBehavior(data, context);
   if (key === "exams") return renderExams(data, context);
   if (key === "question-bank") return renderQuestionBank(data);
@@ -714,10 +727,11 @@ export function renderModule(key, data, context) {
   if (key === "delays" || key === "executive") return renderDelays(data, false);
   if (key === "appeals") return renderDelays(data, true);
   if (key === "ledger") return renderLedger(data);
-  if (key === "inbox") return renderInbox(data);
-  if (key === "reports") return renderReports(data);
+  if (key === "inbox" || key === "inbox-kh2") return renderInbox(data);
+  if (key === "reports" || key === "reports-kh2") return renderReports(data);
   if (key === "search") return renderSearch(data);
-  if (key === "student-profile") return data?.record ? renderKh2StudentProfile(data) : renderStudentProfile(data);
+  if (key === "student-profile-kh2") return renderKh2StudentProfile(data);
+  if (key === "student-profile") return renderStudentProfile(data);
   if (key === "school-bells") return renderBells(data);
   if (key === "access-review") return renderAccessReview(data);
   if (key === "settings") return renderSettings(data);

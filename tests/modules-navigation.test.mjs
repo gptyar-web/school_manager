@@ -44,3 +44,14 @@ test("KH2-only modules require a KH2-scoped role for System accounts", () => {
   assert.ok(ids.includes("delays"));
   assert.ok(ids.includes("appeals"));
 });
+
+test("System and KH2 capabilities are scoped to their source system", () => {
+  const system = context("system", ["dashboard:read", "students:read:assigned"]);
+  system.roles.push({ role_key: "manager", source_system: "kh2", capabilities: ["*"] });
+  const visible = getVisibleModules(system).map(x => x.id);
+  assert.ok(visible.includes("dashboard"));
+  assert.ok(visible.includes("dashboard-kh2"));
+  assert.ok(visible.includes("ledger"));
+  assert.ok(!visible.includes("settings"));
+  assert.ok(!visible.includes("access-review"));
+});

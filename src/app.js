@@ -384,8 +384,10 @@ async function handleClick(event) {
   try {
     if (action === "open-module") {
       await openModule(button.dataset.module);
-    } else if (action === "student-profile" || action === "kh2-student-profile") {
+    } else if (action === "student-profile") {
       await openModule("student-profile", { studentId: button.dataset.id });
+    } else if (action === "kh2-student-profile") {
+      await openModule("student-profile-kh2", { studentId: button.dataset.id });
     } else if (action === "fill-form") {
       await openModule("form-fill", { formId: button.dataset.id });
     } else if (action === "start-exam") {
@@ -693,6 +695,9 @@ async function handleModuleForm(event, form) {
       },
       options: ["multiple_choice", "true_false"].includes(type) ? options : []
     };
+  } else if (kind === "kh2-student-grades") {
+    await openModule("grades-kh2", { studentId: value("student_id") });
+    return;
   } else if (kind === "role-review") {
     action = "review-role";
     payload = { user_id: form.dataset.userId, source_system: form.dataset.sourceSystem, role_key: form.dataset.roleKey, decision: value("decision"), reason: value("reason") };
