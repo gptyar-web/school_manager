@@ -10,7 +10,7 @@ const TITLES = {
   calendar: "تقویم مدرسه", forms: "فرم‌ها", "form-fill": "تکمیل فرم", polls: "نظرسنجی‌ها",
   "poll-results": "نتایج نظرسنجی", extracurricular: "فوق‌برنامه", appointments: "ملاقات اولیا",
   reports: "گزارش‌ها", "reports-kh2": "گزارش‌های اجرایی", "student-profile-kh2": "پرونده اجرایی دانش‌آموز", search: "جست‌وجوی سراسری", inbox: "صندوق پیام", "inbox-kh2": "صندوق پیام اجرایی", ledger: "دفتر دیجیتال", "access-review": "تأیید نقش‌های واردشده",
-  "student-profile": "پرونده دانش‌آموز", "school-bells": "زنگ‌ها و ارتباطات", settings: "تنظیمات"
+  "student-profile": "پرونده دانش‌آموز", "bale-link": "اتصال به بازوی بله", "school-bells": "مدیریت زنگ‌ها و پیام‌رسان‌ها", settings: "تنظیمات"
 };
 const NAV = [
   { id: "dashboard", label: "داشبورد", group: "عمومی", icon: "grid", caps: ["dashboard:read"], kh2: false },
