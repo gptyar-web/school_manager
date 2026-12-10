@@ -1,11 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { getVisibleModules, moduleTitle } from "../src/ui/modules.js";
+import { hasCapability } from "../src/domain/permissions.js";
 
-const context = (source, capabilities) => ({
+const context = (source, capabilities, roleKey = "student") => ({
   access_state: "active",
   profile: { source_system: source, role: "student" },
-  roles: [{ role_key: "test", scope_type: "school", capabilities, source_system: source }]
+  roles: [{ role_key: roleKey, scope_type: "school", capabilities, source_system: source }]
 });
 
 test("System students see their learning modules but not KH2 delay administration", () => {
@@ -22,11 +23,11 @@ test("System students see their learning modules but not KH2 delay administratio
 
 test("KH2 students see only KH2-compatible views", () => {
   const ids = getVisibleModules(context("kh2", [
-    "dashboard:read", "grades:read:self", "attendance:read:self", "appeals:create"
+    "dashboard:read", "grades:read:self", "attendance:read:self", "appeals:create", "delays:read:own"
   ])).map(x => x.id);
-  assert.ok(ids.includes("dashboard"));
-  assert.ok(ids.includes("grades"));
-  assert.ok(ids.includes("attendance"));
+  assert.ok(ids.includes("dashboard-kh2"));
+  assert.ok(ids.includes("grades-kh2"));
+  assert.ok(ids.includes("attendance-kh2"));
   assert.ok(ids.includes("delays"));
   assert.ok(ids.includes("appeals"));
   assert.ok(!ids.includes("forms"));
