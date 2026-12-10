@@ -132,7 +132,7 @@ function renderKh2Dashboard(data) {
 
 function renderStudents(data) {
   if (data?.overview) return page("دانش‌آموزان اجرایی", "فهرست محدود به دسترسی حساب فعلی",
-    table(["نام", "کلاس", "وضعیت"], safeList(data.overview.students).map(p => [e(p.full_name), e(p.class_name || "—"), p.active === false ? "غیرفعال" : "فعال"])));
+    table(["نام", "کلاس", "وضعیت", "پرونده"], safeList(data.overview.students).map(p => [e(p.full_name), e(p.class_name || "—"), p.active === false ? "غیرفعال" : "فعال", '<button class="small-button" data-action="kh2-student-profile" data-id="' + e(p.id) + '">مشاهده</button>'])));
   const core = data?.bootstrap || {}, students = safeList(core.profiles).filter(p => p.role === "student"), classes = classMap(core);
   return page("دانش‌آموزان", "پرونده‌های قابل مشاهده طبق سیاست‌های دسترسی پایگاه داده",
     table(["نام و نام خانوادگی", "کلاس", "وضعیت", "پرونده"], students.map(p => [
@@ -560,6 +560,26 @@ function renderInbox(data) {
   );
 }
 
+function renderKh2StudentProfile(data) {
+  const record = data?.record || {}, details = record.details || {}, student = data?.student || {};
+  const labels = {
+    grade: "پایه", track: "رشته", enrollment: "وضعیت ثبت‌نام", guardian_name: "نام ولی",
+    guardian_phone: "تلفن ولی", address: "نشانی", notes: "توضیحات"
+  };
+  const rows = Object.entries(details).map(([key, value]) => [
+    e(labels[key] || key.replace(/_/g, " ")),
+    e(value && typeof value === "object" ? JSON.stringify(value) : String(value ?? "—"))
+  ]);
+  if (record.national_id) rows.push(["شناسه ملی", e(record.national_id)]);
+  return page("پرونده اجرایی دانش‌آموز", student.full_name || "پرونده",
+    card("مشخصات اجرایی", table(["عنوان", "مقدار"], [
+      ["نام", e(student.full_name || "—")], ["کلاس", e(record.class_name || student.class_name || "—")],
+      ["وضعیت", student.active === false ? "غیرفعال" : "فعال"]
+    ])) +
+    card("جزئیات مجاز", rows.length ? table(["فیلد", "مقدار"], rows) : empty("جزئیات تکمیلی برای این پرونده ثبت نشده است."))
+  );
+}
+
 function renderStudentProfile(data) {
   const p = data?.profile || {}, profile = p.profile || {}, subjects = new Map(safeList(data?.bootstrap?.subjects).map(x => [x.id, x.title])), classesMap = new Map(safeList(data?.bootstrap?.classes).map(x => [x.id, x.title]));
   return page("پرونده دانش‌آموز", profile.full_name || "پرونده",
@@ -681,7 +701,7 @@ export function renderModule(key, data, context) {
   if (key === "inbox") return renderInbox(data);
   if (key === "reports") return renderReports(data);
   if (key === "search") return renderSearch(data);
-  if (key === "student-profile") return renderStudentProfile(data);
+  if (key === "student-profile") return data?.record ? renderKh2StudentProfile(data) : renderStudentProfile(data);
   if (key === "school-bells") return renderBells(data);
   if (key === "access-review") return renderAccessReview(data);
   if (key === "settings") return renderSettings(data);

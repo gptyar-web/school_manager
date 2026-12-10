@@ -383,7 +383,7 @@ async function handleClick(event) {
   try {
     if (action === "open-module") {
       await openModule(button.dataset.module);
-    } else if (action === "student-profile") {
+    } else if (action === "student-profile" || action === "kh2-student-profile") {
       await openModule("student-profile", { studentId: button.dataset.id });
     } else if (action === "fill-form") {
       await openModule("form-fill", { formId: button.dataset.id });
