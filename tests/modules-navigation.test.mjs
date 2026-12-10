@@ -1,0 +1,38 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { getVisibleModules, moduleTitle } from "../src/ui/modules.js";
+
+const context = (source, capabilities) => ({
+  access_state: "active",
+  profile: { source_system: source },
+  roles: [{ role_key: "test", scope_type: "school", capabilities, source_system: source }]
+});
+
+test("System students see their learning modules but not KH2 delay administration", () => {
+  const ids = getVisibleModules(context("system", [
+    "dashboard:read", "grades:read:self", "attendance:read:self", "assignments:submit", "exams:take", "appeals:create"
+  ])).map(x => x.id);
+  assert.ok(ids.includes("dashboard"));
+  assert.ok(ids.includes("grades"));
+  assert.ok(ids.includes("attendance"));
+  assert.ok(ids.includes("assignments"));
+  assert.ok(!ids.includes("delays"));
+  assert.ok(!ids.includes("ledger"));
+});
+
+test("KH2 students see only KH2-compatible views", () => {
+  const ids = getVisibleModules(context("kh2", [
+    "dashboard:read", "grades:read:self", "attendance:read:self", "appeals:create"
+  ])).map(x => x.id);
+  assert.ok(ids.includes("dashboard"));
+  assert.ok(ids.includes("grades"));
+  assert.ok(ids.includes("attendance"));
+  assert.ok(ids.includes("delays"));
+  assert.ok(ids.includes("appeals"));
+  assert.ok(!ids.includes("forms"));
+  assert.ok(!ids.includes("settings"));
+});
+
+test("module titles have a stable Persian label", () => {
+  assert.equal(moduleTitle("attendance"), "حضور و غیاب");
+});
