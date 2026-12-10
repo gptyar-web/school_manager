@@ -1,0 +1,4 @@
+project_id = "efibfevyiepkwpnobaro"
+
+[functions.sm-auth]
+verify_jwt = false
