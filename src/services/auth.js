@@ -91,10 +91,15 @@ export async function signIn(identifier, password) {
       if (isInvalidCredentials(error)) continue;
       throw error;
     }
-    const { data: verified, error: userError } = await supabase.auth.getUser();
-    if (userError || !verified?.user) throw userError || new Error("AUTH_USER_UNAVAILABLE");
-    const context = await getMyContext(verified.user);
-    return { user: verified.user, context };
+    try {
+      const { data: verified, error: userError } = await supabase.auth.getUser();
+      if (userError || !verified?.user) throw userError || new Error("AUTH_USER_UNAVAILABLE");
+      const context = await getMyContext(verified.user);
+      return { user: verified.user, context };
+    } catch (error) {
+      await supabase.auth.signOut({ scope: "local" }).catch(() => {});
+      throw error;
+    }
   }
   if (lastError && !isInvalidCredentials(lastError)) throw lastError;
   throw new Error("نام کاربری یا رمز عبور صحیح نیست.");

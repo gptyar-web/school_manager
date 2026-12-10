@@ -16,6 +16,7 @@ test("identity migration is additive and does not contain destructive DDL", asyn
 test("legacy role import keeps KH2 administrator pending for explicit approval", async () => {
   const sql = await readFile(migrationPath, "utf8");
   assert.match(sql, /WHEN 'admin' THEN 'manager'/i);
-  assert.match(sql, /WHEN 'admin' THEN 'pending'/i);
+  assert.match(sql, /case when k\.role = 'admin' then 'pending'/i);
   assert.match(sql, /same_supabase_auth_uuid/i);
+  assert.match(sql, /kh2_staff_profiles:deputy/i);
 });

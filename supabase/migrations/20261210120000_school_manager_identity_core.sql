@@ -149,6 +149,9 @@ as $function$
   end
 $function$;
 
+revoke all on function sm_private.capabilities_for_role(text) from public, anon, authenticated;
+revoke all on function sm_private.role_has_capability(text, text) from public, anon, authenticated;
+
 -- Import source roles by exact Auth UUID only. No name, class, national-ID or phone matching is performed.
 insert into sm_private.user_roles (
   user_id, role_key, scope_type, scope_id, source_system, source_ref, status, granted_at
@@ -180,6 +183,26 @@ select
 from public.kh2_people k
 join auth.users u on u.id = k.id
 where k.role in ('admin', 'deputy', 'teacher', 'student')
+on conflict (source_system, source_ref, role_key) do nothing;
+
+-- The staff directory can assign deputy as an additional role to a teacher account.
+insert into sm_private.user_roles (
+  user_id, role_key, scope_type, scope_id, source_system, source_ref, status, granted_at, reason
+)
+select
+  sp.staff_id, 'deputy', 'school', null, 'kh2',
+  'kh2_staff_profiles:deputy:' || sp.staff_id::text,
+  'active', now(), 'Imported from the existing deputy flag in kh2_staff_profiles.'
+from public.kh2_staff_profiles sp
+join public.kh2_people k on k.id = sp.staff_id
+join auth.users u on u.id = sp.staff_id
+where sp.deputy is true
+  and k.role <> 'admin'
+  and not exists (
+    select 1 from sm_private.user_roles r
+    where r.user_id = sp.staff_id and r.role_key = 'deputy'
+      and r.status = 'active' and r.revoked_at is null
+  )
 on conflict (source_system, source_ref, role_key) do nothing;
 
 insert into sm_private.user_roles (
@@ -228,7 +251,7 @@ returns jsonb
 language plpgsql
 stable
 security definer
-set search_path = pg_catalog, public, sm_private
+set search_path = pg_catalog, sm_private
 as $function$
 declare
   v_user_id uuid := auth.uid();
@@ -323,7 +346,7 @@ returns boolean
 language sql
 stable
 security definer
-set search_path = pg_catalog, public, sm_private
+set search_path = pg_catalog, sm_private
 as $function$
   select auth.uid() is not null and exists (
     select 1

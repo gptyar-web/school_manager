@@ -28,9 +28,7 @@ const ICONS = {
   logout: '<path d="M10 17l5-5-5-5M15 12H3"/><path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6"/>',
   menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
   eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
-  lock: '<rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>',
-  check: '<path d="m5 12 4 4L19 6"/>',
-  x: '<path d="m18 6-12 12M6 6l12 12"/>'
+  lock: '<rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>'
 };
 
 function icon(name) {
@@ -128,7 +126,7 @@ function renderDashboard() {
     statCard("تکالیف فعال", stats.homework, "grid", "تکالیف دارای مهلت آینده")
   ].join("");
   return '<section class="page-heading"><div><h1>داشبورد مرکزی</h1><p>خلاصه وضعیت آموزشی و اجرایی مدرسه</p></div><div class="date-pill">' + escapeHtml(new Intl.DateTimeFormat("fa-IR-u-ca-persian", { dateStyle: "full", timeZone: config.timeZone }).format(new Date())) + '</div></section>' +
-    (state.dashboardError ? '<div class="notice error">دریافت آمار از پایگاه داده انجام نشد: ' + escapeHtml(state.dashboardError) + "</div>" : "") +
+    (state.dashboardError ? '<div class="notice error">' + escapeHtml(state.dashboardError) + "</div>" : "") +
     '<section class="stats-grid" aria-label="آمار سامانه">' + cards + "</section>" +
     '<section class="dashboard-note">آمار این صفحه از RPC موجود Supabase دریافت می‌شود. بخش‌های آموزشی، اجرایی و ارتباطی به‌صورت مرحله‌ای و پس از آزمون مجوزها به این داشبورد افزوده خواهند شد.</section>';
 }
@@ -153,7 +151,7 @@ function renderShell() {
       '<div><div class="nav-label">منوی اصلی</div><div class="nav-item active">' + icon("grid") + '<span>داشبورد</span></div></div>' +
       '<div><div class="nav-label">ماژول‌های سامانه</div><div class="nav-muted">مدیریت دانش‌آموزان، دبیران، کلاس‌ها، نمرات، حضور و غیاب، تأخیرها، آزمون‌ها و ارتباطات پس از تکمیل اتصال و آزمون مجوزها فعال می‌شوند.</div></div>' +
       '<div class="sidebar-bottom">نسخه در حال توسعه<br>تمام دسترسی‌ها در Supabase کنترل می‌شوند.</div></aside>' +
-    '<main class="main-area"><header class="topbar"><div style="display:flex;align-items:center;gap:12px"><button class="icon-button mobile-menu" data-action="sidebar" aria-label="باز کردن منو">' + icon("menu") + '</button><div><div class="topbar-title">داشبورد مدرسه</div><div class="topbar-subtitle">' + escapeHtml(config.schoolName) + '</div></div></div>' +
+    '<main class="main-area"><header class="topbar"><div class="topbar-left"><button class="icon-button mobile-menu" data-action="sidebar" aria-label="باز کردن منو">' + icon("menu") + '</button><div><div class="topbar-title">داشبورد مدرسه</div><div class="topbar-subtitle">' + escapeHtml(config.schoolName) + '</div></div></div>' +
       '<div class="topbar-actions"><button class="icon-button" data-action="notifications" aria-label="اعلان‌ها">' + icon("bell") + (unread ? '<span class="notification-count">' + formatNumber(unread) + "</span>" : "") + '</button><button class="icon-button" data-action="theme" aria-label="تغییر پوسته">' + icon(state.theme === "dark" ? "sun" : "moon") + '</button><div class="user-chip"><span class="avatar">' + escapeHtml(initial) + '</span><span><strong>' + escapeHtml(name) + '</strong><small>' + escapeHtml(role) + '</small></span></div><button class="icon-button" data-action="logout" aria-label="خروج">' + icon("logout") + "</button></div></header>" +
       '<div class="content">' + renderDashboard() + "</div>" + renderNotificationsPanel() +
     "</main></div>" + (state.toast ? '<div class="toast" role="status">' + escapeHtml(state.toast) + "</div>" : "");
@@ -182,9 +180,9 @@ async function loadWorkspace() {
   }
   const results = await Promise.allSettled([loadDashboard(), loadNotifications(8)]);
   if (results[0].status === "fulfilled") state.dashboard = results[0].value;
-  else state.dashboardError = results[0].reason?.message || "خطای نامشخص";
+  else state.dashboardError = "دریافت آمار از پایگاه داده انجام نشد.";
   if (results[1].status === "fulfilled") state.notifications = results[1].value;
-  else state.notificationError = results[1].reason?.message || "خطای نامشخص";
+  else state.notificationError = "دریافت اعلان‌ها انجام نشد.";
   state.view = "shell";
   render();
 }
@@ -227,7 +225,8 @@ async function handleLogin(form) {
   render();
   try {
     const result = await signIn(data.get("identifier"), data.get("password"));
-    state.session = (await getCurrentSession());
+    state.loading = false;
+    state.session = await getCurrentSession();
     await loadAuthenticatedUser(result.user, result.context);
   } catch (error) {
     state.loading = false;
@@ -242,7 +241,7 @@ async function handleMfa(form) {
   state.mfaError = "";
   try {
     await verifyManagerTotp(data.get("code"));
-    await loadWorkspace();
+    await applyAccessGates();
   } catch (error) {
     state.mfaError = friendlyError(error);
     state.view = "mfa";
@@ -298,7 +297,7 @@ function friendlyError(error) {
   };
   if (map[code]) return map[code];
   if (/failed to fetch|network/i.test(code)) return "ارتباط با سرور برقرار نشد. اتصال شبکه را بررسی کنید.";
-  return code || "عملیات انجام نشد. دوباره تلاش کنید.";
+  return "عملیات در سرور انجام نشد. اگر مشکل ادامه داشت، با مدیر سامانه تماس بگیرید.";
 }
 
 async function handleClick(event) {
@@ -385,6 +384,7 @@ async function mountApp() {
     const context = await getMyContext(user);
     await loadAuthenticatedUser(user, context);
   } catch (error) {
+    await signOut().catch(() => {});
     state.view = "login";
     state.loginError = friendlyError(error);
     render();
