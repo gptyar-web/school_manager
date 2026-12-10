@@ -46,7 +46,7 @@ export async function getMyContext(user) {
       const roleMap = { admin: "kh2_admin", deputy: "deputy", teacher: "teacher", student: "student", gate: "gate_representative" };
       const roleKey = roleMap[me?.role];
       const capabilities = roleKey === "teacher" ? ["dashboard:read", "ledger:manage"] : fallbackCapabilities(roleKey);
-      const gateDisabled = me?.role === "gate" && me?.gate_revoked_at && !me?.gate_assigned_at;
+      const gateDisabled = me?.role === "gate" && Boolean(me?.gate_revoked_at);
       if (me && roleKey && !gateDisabled) {
         return {
           user_id: user.id,

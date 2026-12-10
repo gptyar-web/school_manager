@@ -70,6 +70,13 @@ begin
     raise exception 'INVALID_DATA';
   end if;
 
+  if p_schedule is not null and not exists (
+    select 1 from public.timetable_entries te
+    where te.id = p_schedule and te.class_id = p_class and te.subject_id = p_subject
+  ) then
+    raise exception 'INVALID_SCHEDULE';
+  end if;
+
   for v_record in select value from jsonb_array_elements(p_records)
   loop
     v_student := (v_record->>'student_id')::uuid;
