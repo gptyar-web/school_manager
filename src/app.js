@@ -158,6 +158,9 @@ function renderShell() {
   const unread = state.notifications.filter(item => !item.read_at).length;
   const initial = String(name).trim().charAt(0) || "م";
   const isKh2 = state.context?.profile?.source_system === "kh2";
+  const migrationNotice = state.context?.migration_required
+    ? '<div class="notice warning migration-notice">این حساب در حالت سازگاری موقت است. Migrationهای هویت و محافظت از عملیات نوشتن هنوز روی پایگاه داده اجرا نشده‌اند؛ ثبت نمره، حضور و رفتار و بررسی نقش‌های معلق تا اجرای Migrationهای مستندشده فعال نمی‌شوند.</div>'
+    : "";
   const content = state.moduleLoading
     ? '<div class="module-loading"><span class="loading-spinner"></span><p>در حال دریافت اطلاعات این بخش…</p></div>'
     : state.moduleError
@@ -171,7 +174,7 @@ function renderShell() {
       '<div class="sidebar-bottom">نسخه در حال توسعه<br>تمام مجوزها در Supabase کنترل می‌شوند.</div></aside>' +
     '<main class="main-area"><header class="topbar"><div class="topbar-left"><button class="icon-button mobile-menu" data-action="sidebar" aria-label="باز کردن منو">' + icon("menu") + '</button><div><div class="topbar-title">' + escapeHtml(moduleTitle(state.activeModule || "dashboard")) + '</div><div class="topbar-subtitle">' + escapeHtml(config.schoolName) + '</div></div></div>' +
       '<div class="topbar-actions"><button class="icon-button" data-action="notifications" aria-label="اعلان‌ها">' + icon("bell") + (unread ? '<span class="notification-count">' + formatNumber(unread) + "</span>" : "") + '</button><button class="icon-button" data-action="theme" aria-label="تغییر پوسته">' + icon(state.theme === "dark" ? "sun" : "moon") + '</button><div class="user-chip"><span class="avatar">' + escapeHtml(initial) + '</span><span><strong>' + escapeHtml(name) + '</strong><small>' + escapeHtml(role) + '</small></span></div><button class="icon-button" data-action="logout" aria-label="خروج">' + icon("logout") + "</button></div></header>" +
-      '<div class="content">' + content + "</div>" + renderNotificationsPanel() +
+      '<div class="content">' + migrationNotice + content + "</div>" + renderNotificationsPanel() +
     "</main></div>" + (state.toast ? '<div class="toast" role="status">' + escapeHtml(state.toast) + "</div>" : "");
 }
 function render() {
