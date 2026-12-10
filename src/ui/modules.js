@@ -334,7 +334,8 @@ function renderFormFill(data) {
       const title = typeof option === "string" ? option : option.label || option.value;
       return '<label class="choice-line"><input type="checkbox" name="' + name + '" value="' + e(value) + '"><span>' + e(title) + '</span></label>';
     }).join("") + '</fieldset>';
-    const inputType = ["number", "date", "email"].includes(type) ? type : "text";
+    if (type === "boolean") return '<label class="choice-line"><input name="' + name + '" type="checkbox" value="true" ' + required + '><span>' + label + '</span></label>';
+    const inputType = ["number", "date", "time", "email"].includes(type) ? type : "text";
     return '<label class="module-field"><span>' + label + '</span><input name="' + name + '" type="' + inputType + '" ' + required + ' placeholder="' + e(item.placeholder || "") + '"></label>';
   }).join("");
   return page(form.title, form.description || "پاسخ‌های فرم به‌صورت تراکنشی ثبت می‌شوند.",
@@ -536,7 +537,7 @@ function renderInbox(data) {
 }
 
 function renderStudentProfile(data) {
-  const p = data?.profile || {}, profile = p.profile || {}, subjects = new Map(safeList(data?.bootstrap?.subjects).map(x => [x.id, x.title]));
+  const p = data?.profile || {}, profile = p.profile || {}, subjects = new Map(safeList(data?.bootstrap?.subjects).map(x => [x.id, x.title])), classesMap = new Map(safeList(data?.bootstrap?.classes).map(x => [x.id, x.title]));
   return page("پرونده دانش‌آموز", profile.full_name || "پرونده",
     '<div class="stats-grid"><article class="stat-card"><div class="stat-top">غیبت و موارد ثبت‌شده</div><div class="stat-value">' + formatNumber(p.attendance_summary?.total) + '</div></article>' +
     '<article class="stat-card"><div class="stat-top">غیبت غیرموجه</div><div class="stat-value">' + formatNumber(p.attendance_summary?.unexcused) + '</div></article>' +
@@ -545,12 +546,14 @@ function renderStudentProfile(data) {
     '<article class="stat-card"><div class="stat-top">رفتار منفی</div><div class="stat-value">' + formatNumber(p.behavior_summary?.negative) + '</div></article></div>' +
     card("مشخصات و کلاس‌ها", table(["عنوان", "سال تحصیلی"], safeList(p.classes).map(x => [e(x.title), e(x.academic_year)]))) +
     card("نمرات", table(["نوبت", "درس", "تکوینی", "پایانی", "نهایی"], safeList(p.scores).map(x => [e(x.period), e(subjects.get(x.subject_id) || x.subject_id), formatNumber(x.continuous_score), formatNumber(x.final_score), formatNumber(x.lesson_score)]))) +
+    card("خلاصه کلاس‌ها", table(["کلاس", "غیبت", "غیرموجه", "تأخیر", "امتیاز مثبت", "امتیاز منفی"], safeList(p.class_summaries).map(x => [e(classesMap.get(x.class_id)?.title || x.class_id), formatNumber(x.total), formatNumber(x.unexcused), formatNumber(x.late), formatNumber(x.positive), formatNumber(x.negative)]))) +
     card("حضور و غیاب آموزشی", table(["تاریخ", "وضعیت", "دقیقه", "توضیح"], safeList(p.attendance).slice(0, 50).map(x => [displayDate(x.attendance_date), e(x.status), formatNumber(x.delay_minutes), e(x.note || "—")]))) +
     card("تکالیف و ارزیابی", table(["تکلیف", "نمره", "منبع", "آخرین تغییر"], safeList(p.homework).map(x => [e(x.title), formatNumber(x.score), e(x.source), displayTime(x.updated_at)]))) +
     card("آزمون‌ها", table(["آزمون", "وضعیت", "شروع", "ارسال", "نمره"], safeList(p.exams).map(x => [e(x.title), e(x.status), displayTime(x.started_at), displayTime(x.submitted_at), formatNumber(x.total_score)]))) +
     card("رفتار و انضباط", table(["تاریخ", "عنوان", "نوع", "امتیاز", "توضیح"], safeList(p.behavior).map(x => [displayDate(x.event_date), e(x.title), e(x.event_type), formatNumber(x.points), e(x.description || "—")]))) +
     card("اعتراض‌های نمره", table(["تاریخ", "بخش", "وضعیت", "دلیل", "پاسخ دبیر"], safeList(p.objections).map(x => [displayTime(x.created_at), e(x.component), e(x.status), e(x.reason), e(x.teacher_response || "—")]))) +
     card("فوق‌برنامه", table(["کلاس", "وضعیت", "ثبت‌نام"], safeList(p.extracurricular).map(x => [e(x.title), e(x.status), displayTime(x.registered_at)]))) +
+    card("سوابق انضباطی", table(["کلاس", "امتیاز"], safeList(p.discipline).map(x => [e(classesMap.get(x.class_id) || x.class_id), formatNumber(x.score)]))) +
     card("فرم‌های ارسال‌شده", table(["فرم", "تاریخ"], safeList(p.forms).map(x => [e(x.title), displayTime(x.submitted_at)])))
   );
 }

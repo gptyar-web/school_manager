@@ -362,7 +362,11 @@ function friendlyError(error) {
     INVALID_SCORE: "نمره یا بارم واردشده معتبر نیست.",
     FEEDBACK_REQUIRED: "برای درخواست اصلاح، نوشتن بازخورد الزامی است.",
     FIELD_REQUIRED: "حداقل یک فیلد با عنوان معتبر تعریف کنید.",
-    INVALID_OPTIONS: "حداقل دو گزینه معتبر وارد کنید."
+    INVALID_OPTIONS: "حداقل دو گزینه معتبر وارد کنید.",
+    STUDENT_NOT_IN_CLASS: "دانش‌آموز انتخاب‌شده عضو کلاس انتخابی نیست.",
+    INVALID_BEHAVIOR_CATEGORY: "دسته رفتاری انتخاب‌شده فعال نیست.",
+    INVALID_SCHEDULE: "زنگ انتخاب‌شده با کلاس یا درس انتخابی مطابقت ندارد.",
+    INVALID_DATA: "اطلاعات واردشده معتبر نیست."
   };
   if (map[code]) return map[code];
   if (/failed to fetch|network/i.test(code)) return "ارتباط با سرور برقرار نشد. اتصال شبکه را بررسی کنید.";
@@ -646,9 +650,8 @@ async function handleModuleForm(event, form) {
     action = "create-behavior-event";
     payload = {
       student_id: value("student_id"), class_id: value("class_id"), subject_id: value("subject_id") || null,
-      event_date: value("event_date"), category: category.id, event_type: category.event_type,
-      title: value("title"), description: value("description"), points: Number(value("points")),
-      recorded_by: state.context?.user_id
+      event_date: value("event_date"), category_id: category.id,
+      title: value("title"), description: value("description"), points: Number(value("points"))
     };
   } else if (kind === "behavior-category") {
     action = "create-behavior-category";
@@ -678,11 +681,10 @@ async function handleModuleForm(event, form) {
     payload = { appeal_id: form.dataset.appealId, status: event.submitter?.value || "approved", response: value("response") };
   } else if (kind === "form-fill") {
     const answers = {};
-    for (const [key, answer] of data.entries()) {
-      if (Object.prototype.hasOwnProperty.call(answers, key)) {
-        if (!Array.isArray(answers[key])) answers[key] = [answers[key]];
-        answers[key].push(answer);
-      } else answers[key] = answer;
+    for (const item of state.moduleData?.fields || []) {
+      if (item.field_type === "multiple_choice") answers[item.id] = data.getAll(item.id);
+      else if (item.field_type === "boolean") answers[item.id] = data.get(item.id) === "true";
+      else if (data.has(item.id)) answers[item.id] = data.get(item.id);
     }
     action = "submit-form";
     payload = { form_id: form.dataset.formId, answers };
