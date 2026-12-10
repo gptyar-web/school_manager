@@ -668,10 +668,16 @@ async function handleModuleForm(event, form) {
     payload = { title: value("title"), event_type: value("event_type"), default_points: Number(value("default_points")) };
   } else if (kind === "bank-question") {
     const type = value("question_type");
-    const options = value("options").split("\n").map(x => x.trim()).filter(Boolean).map((option, index) => ({
-      option_text: option, is_correct: index === Number(value("correct_index"))
+    const rawOptions = value("options").split("\n").map(x => x.trim()).filter(Boolean);
+    const correctIndex = Number(value("correct_index"));
+    if ((type === "multiple_choice" && rawOptions.length !== 4) ||
+        (type === "true_false" && rawOptions.length !== 2) ||
+        (["multiple_choice", "true_false"].includes(type) && (!Number.isInteger(correctIndex) || correctIndex < 0 || correctIndex >= rawOptions.length))) {
+      throw new Error("INVALID_OPTIONS");
+    }
+    const options = rawOptions.map((option, index) => ({
+      option_text: option, is_correct: index === correctIndex
     }));
-    if (["multiple_choice", "true_false"].includes(type) && options.length < 2) throw new Error("INVALID_OPTIONS");
     action = "save-bank-question";
     payload = {
       question: {
