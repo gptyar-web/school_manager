@@ -36,7 +36,8 @@ const NAV = [
   { id: "extracurricular", label: "فوق‌برنامه", group: "امور مدرسه", icon: "school", caps: ["dashboard:read"], kh2: false },
   { id: "appointments", label: "ملاقات اولیا", group: "امور مدرسه", icon: "calendar", caps: ["dashboard:read"], kh2: false },
   { id: "reports", label: "گزارش‌ها", group: "مدیریت", icon: "chart", caps: ["reports:read"], kh2: true },
-  { id: "school-bells", label: "زنگ‌ها و پیام‌رسان‌ها", group: "مدیریت", icon: "bell", caps: ["users:manage"], kh2: false },
+  { id: "school-bells", label: "زنگ‌ها و پیام‌رسان‌ها", group: "مدیریت", icon: "bell", caps: ["users:manage"], kh2: true },
+  { id: "access-review", label: "تأیید نقش‌های واردشده", group: "مدیریت", icon: "check", caps: ["users:manage"], kh2: true },
   { id: "settings", label: "تنظیمات سامانه", group: "مدیریت", icon: "settings", caps: ["users:manage"], kh2: false }
 ];
 
@@ -638,6 +639,19 @@ function renderExamSession(data) {
   );
 }
 
+function renderAccessReview(data) {
+  const pending = safeList(data?.pendingRoles);
+  return page("تأیید نقش‌های واردشده", "فقط مدیر کل با MFA فعال می‌تواند نقش مدیر اجرایی KH2 را تأیید یا رد کند.",
+    pending.length ? table(["نام", "منبع", "نقش در منبع", "درخواست", "دلیل", "عملیات"], pending.map(item => [
+      e(item.full_name), e(item.source_system), e(item.source_role || item.role_key), displayTime(item.created_at), e(item.reason || "—"),
+      '<form data-module-form="role-review" data-user-id="' + e(item.user_id) + '" data-source-system="' + e(item.source_system) + '" data-role-key="' + e(item.role_key) + '" class="inline-review-form">' +
+      '<select name="decision"><option value="approve">تأیید</option><option value="reject">رد</option></select>' +
+      '<input name="reason" placeholder="دلیل تصمیم" maxlength="500">' +
+      '<button class="small-button" type="submit">ثبت تصمیم</button></form>'
+    ])) : empty("درخواست نقش معلقی برای بررسی وجود ندارد.")
+  );
+}
+
 export function renderModule(key, data, context) {
   if (data?.unavailable) return page(moduleTitle(key), "این بخش به منبع مربوط متصل نیست.", '<div class="notice warning">' + e(data.message) + '</div>');
   if (key === "dashboard") return renderKh2Dashboard(data, context);
@@ -668,6 +682,7 @@ export function renderModule(key, data, context) {
   if (key === "search") return renderSearch(data);
   if (key === "student-profile") return renderStudentProfile(data);
   if (key === "school-bells") return renderBells(data);
+  if (key === "access-review") return renderAccessReview(data);
   if (key === "settings") return renderSettings(data);
   return page(moduleTitle(key), "بخش در حال آماده‌سازی است.", empty());
 }

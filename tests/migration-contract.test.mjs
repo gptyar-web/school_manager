@@ -38,3 +38,12 @@ test("behavior writes use a server-side class-membership guard", async () => {
   assert.match(sql, /behavior_categories bc/i);
   assert.match(sql, /recorded_by\s*\)\s*values/i);
 });
+
+test("role-review migration restricts approval to AAL2 managers and writes an audit event", async () => {
+  const sql = await readFile(new URL("../supabase/migrations/20261210140000_school_manager_role_review.sql", import.meta.url), "utf8");
+  assert.match(sql, /public\.assert_manager_session/i);
+  assert.match(sql, /public\.is_manager\(\)/i);
+  assert.match(sql, /identity_links/i);
+  assert.match(sql, /insert into sm_private\.audit_events/i);
+  assert.match(sql, /status = 'pending'/i);
+});

@@ -674,6 +674,10 @@ async function handleModuleForm(event, form) {
       },
       options: ["multiple_choice", "true_false"].includes(type) ? options : []
     };
+  } else if (kind === "role-review") {
+    action = "review-role";
+    payload = { user_id: form.dataset.userId, source_system: form.dataset.sourceSystem, role_key: form.dataset.roleKey, decision: value("decision"), reason: value("reason") };
+    nextModule = "access-review"; nextArgs = {};
   } else if (kind === "bale-link-account") {
     action = "link-bale-account";
     payload = { app: value("app"), code: value("code") };
@@ -707,7 +711,7 @@ async function handleModuleForm(event, form) {
     return;
   }
   await runModuleAction(action, payload);
-  showToast(kind === "exam-answer" ? "پاسخ ذخیره شد." : kind === "bale-link-account" ? "حساب به بازوی بله متصل شد." : "عملیات با موفقیت ثبت شد.");
+  showToast(kind === "exam-answer" ? "پاسخ ذخیره شد." : kind === "bale-link-account" ? "حساب به بازوی بله متصل شد." : kind === "role-review" ? "تصمیم نقش ثبت و ممیزی شد." : "عملیات با موفقیت ثبت شد.");
   await openModule(nextModule, nextArgs);
 }
 
