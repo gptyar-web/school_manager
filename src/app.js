@@ -645,6 +645,7 @@ async function handleModuleForm(event, form) {
     action = "vote-poll";
     payload = { poll_id: form.dataset.pollId, option_id: value("option_id") };
   } else if (kind === "appointment-slot") {
+    if (!value("date") || !value("start_time") || !value("end_time") || value("end_time") <= value("start_time")) throw new Error("INVALID_DATA");
     action = "create-appointment-slot";
     payload = {
       staff_id: value("staff_id") || state.context?.user_id, date: value("date"),
@@ -655,12 +656,15 @@ async function handleModuleForm(event, form) {
     action = "book-appointment";
     payload = { slot_id: form.dataset.slotId, subject: value("subject"), description: value("description") };
   } else if (kind === "create-extra-class") {
+    const startsAt = stamp("starts_at"), endsAt = stamp("ends_at");
+    const registrationStart = stamp("registration_start"), registrationEnd = stamp("registration_end");
+    if (new Date(endsAt) <= new Date(startsAt) || new Date(registrationEnd) <= new Date(registrationStart)) throw new Error("INVALID_DATA");
     action = "create-extra-class";
     payload = {
       title: value("title"), category: value("category"), teacher_id: value("teacher_id") || state.context?.user_id,
       capacity: Number(value("capacity") || 1), location: value("location") || null,
-      starts_at: stamp("starts_at"), ends_at: stamp("ends_at"),
-      registration_start: stamp("registration_start"), registration_end: stamp("registration_end"),
+      starts_at: startsAt, ends_at: endsAt,
+      registration_start: registrationStart, registration_end: registrationEnd,
       description: value("description"), active: checked("active")
     };
   } else if (kind === "behavior-event") {
