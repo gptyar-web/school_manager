@@ -365,7 +365,8 @@ function friendlyError(error) {
     INVALID_SCORE: "نمره یا بارم واردشده معتبر نیست.",
     FEEDBACK_REQUIRED: "برای درخواست اصلاح، نوشتن بازخورد الزامی است.",
     FIELD_REQUIRED: "حداقل یک فیلد با عنوان معتبر تعریف کنید.",
-    INVALID_OPTIONS: "حداقل دو گزینه معتبر وارد کنید.",
+    INVALID_OPTIONS: "گزینه‌های انتخابی باید حداقل دو گزینه داشته باشند؛ سؤال چهارگزینه‌ای دقیقاً چهار گزینه و نظرسنجی حداکثر بیست گزینه می‌پذیرد.",
+    TOO_MANY_FIELDS: "هر فرم حداکثر ۱۰۰ فیلد می‌تواند داشته باشد.",
     STUDENT_NOT_IN_CLASS: "دانش‌آموز انتخاب‌شده عضو کلاس انتخابی نیست.",
     INVALID_BEHAVIOR_CATEGORY: "دسته رفتاری انتخاب‌شده فعال نیست.",
     INVALID_SCHEDULE: "زنگ انتخاب‌شده با کلاس یا درس انتخابی مطابقت ندارد.",
@@ -609,11 +610,15 @@ async function handleModuleForm(event, form) {
       };
     }).filter(x => x.label);
     if (!fields.length) throw new Error("FIELD_REQUIRED");
+    if (fields.length > 100) throw new Error("TOO_MANY_FIELDS");
+    if (fields.some(x => ["single_choice", "multiple_choice"].includes(x.field_type) && x.options.length < 2)) throw new Error("INVALID_OPTIONS");
+    const opensAt = stamp("opens_at"), closesAt = stamp("closes_at");
+    if (new Date(closesAt) <= new Date(opensAt)) throw new Error("INVALID_DATA");
     action = "create-form";
     payload = {
       form: {
         title: value("title"), description: value("description"), target_type: "all",
-        opens_at: stamp("opens_at"), closes_at: stamp("closes_at"),
+        opens_at: opensAt, closes_at: closesAt,
         active: checked("active"), allow_multiple: checked("allow_multiple")
       },
       fields
@@ -621,12 +626,14 @@ async function handleModuleForm(event, form) {
     nextModule = "forms"; nextArgs = {};
   } else if (kind === "create-poll") {
     const options = value("options").split("\n").map(x => x.trim()).filter(Boolean);
-    if (options.length < 2) throw new Error("INVALID_OPTIONS");
+    if (options.length < 2 || options.length > 20) throw new Error("INVALID_OPTIONS");
+    const startsAt = stamp("starts_at"), endsAt = stamp("ends_at");
+    if (new Date(endsAt) <= new Date(startsAt)) throw new Error("INVALID_DATA");
     action = "create-poll";
     payload = {
       poll: {
         title: value("title"), description: value("description"), target_type: "all",
-        starts_at: stamp("starts_at"), ends_at: stamp("ends_at"),
+        starts_at: startsAt, ends_at: endsAt,
         anonymous: checked("anonymous"), show_results: checked("show_results")
       },
       options
