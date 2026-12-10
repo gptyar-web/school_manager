@@ -40,7 +40,7 @@ test("module titles have a stable Persian label", () => {
 
 test("KH2-only modules require a KH2-scoped role for System accounts", () => {
   const systemStudent = context("system", ["dashboard:read", "profile:read:self", "appeals:create"]);
-  systemStudent.roles.push({ role_key: "student", source_system: "kh2", capabilities: ["appeals:create", "delays:read:own"] });
+  systemStudent.roles.push({ role_key: "student", scope_type: "school", source_system: "kh2", capabilities: ["appeals:create", "delays:read:own"] });
   const ids = getVisibleModules(systemStudent).map(x => x.id);
   assert.ok(ids.includes("delays"));
   assert.ok(ids.includes("appeals"));
