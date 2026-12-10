@@ -5,6 +5,8 @@ import {
 } from "./services/auth.js";
 import { loadDashboard, loadNotifications, markNotificationRead } from "./services/dashboard.js";
 import { roleLabel } from "./domain/permissions.js";
+import { loadModuleData, runModuleAction } from "./services/modules.js";
+import { renderNavigation, renderModule, moduleTitle } from "./ui/modules.js";
 import { escapeHtml, formatDateTime, formatNumber } from "./utils/format.js";
 import { config } from "../config.js";
 
@@ -13,7 +15,7 @@ const state = {
   user: null, session: null, context: null, dashboard: null, dashboardError: "",
   notifications: [], notificationError: "", showNotifications: false, loading: false,
   loginError: "", mfaError: "", mfaFactors: [], sidebarOpen: false, theme: "light",
-  toast: "", view: "login"
+  toast: "", view: "login", activeModule: "dashboard", moduleArgs: {}, moduleData: null, moduleError: "", moduleLoading: false
 };
 
 const ICONS = {
@@ -146,17 +148,23 @@ function renderShell() {
   const role = roleLabel(state.context);
   const unread = state.notifications.filter(item => !item.read_at).length;
   const initial = String(name).trim().charAt(0) || "م";
+  const isKh2 = state.context?.profile?.source_system === "kh2";
+  const content = state.moduleLoading
+    ? '<div class="module-loading"><span class="loading-spinner"></span><p>در حال دریافت اطلاعات این بخش…</p></div>'
+    : state.moduleError
+      ? '<section class="module-page"><header class="page-heading"><div><h1>' + escapeHtml(moduleTitle(state.activeModule)) + '</h1></div></header><div class="notice error">' + escapeHtml(state.moduleError) + '</div></section>'
+      : state.activeModule === "dashboard" && !isKh2
+        ? renderDashboard()
+        : renderModule(state.activeModule || "dashboard", state.moduleData, state.context);
   root.innerHTML = '<div class="app-layout ' + (state.sidebarOpen ? "sidebar-open" : "") + '">' +
     '<aside class="sidebar"><div class="sidebar-brand"><img src="./assets/logo.svg" alt=""><div><strong>School Manager</strong><small>سامانه جامع مدیریت مدرسه</small></div></div>' +
-      '<div><div class="nav-label">منوی اصلی</div><div class="nav-item active">' + icon("grid") + '<span>داشبورد</span></div></div>' +
-      '<div><div class="nav-label">ماژول‌های سامانه</div><div class="nav-muted">مدیریت دانش‌آموزان، دبیران، کلاس‌ها، نمرات، حضور و غیاب، تأخیرها، آزمون‌ها و ارتباطات پس از تکمیل اتصال و آزمون مجوزها فعال می‌شوند.</div></div>' +
-      '<div class="sidebar-bottom">نسخه در حال توسعه<br>تمام دسترسی‌ها در Supabase کنترل می‌شوند.</div></aside>' +
-    '<main class="main-area"><header class="topbar"><div class="topbar-left"><button class="icon-button mobile-menu" data-action="sidebar" aria-label="باز کردن منو">' + icon("menu") + '</button><div><div class="topbar-title">داشبورد مدرسه</div><div class="topbar-subtitle">' + escapeHtml(config.schoolName) + '</div></div></div>' +
+      '<nav class="sidebar-navigation" aria-label="ماژول‌های سامانه">' + renderNavigation(state.context, state.activeModule) + '</nav>' +
+      '<div class="sidebar-bottom">نسخه در حال توسعه<br>تمام مجوزها در Supabase کنترل می‌شوند.</div></aside>' +
+    '<main class="main-area"><header class="topbar"><div class="topbar-left"><button class="icon-button mobile-menu" data-action="sidebar" aria-label="باز کردن منو">' + icon("menu") + '</button><div><div class="topbar-title">' + escapeHtml(moduleTitle(state.activeModule || "dashboard")) + '</div><div class="topbar-subtitle">' + escapeHtml(config.schoolName) + '</div></div></div>' +
       '<div class="topbar-actions"><button class="icon-button" data-action="notifications" aria-label="اعلان‌ها">' + icon("bell") + (unread ? '<span class="notification-count">' + formatNumber(unread) + "</span>" : "") + '</button><button class="icon-button" data-action="theme" aria-label="تغییر پوسته">' + icon(state.theme === "dark" ? "sun" : "moon") + '</button><div class="user-chip"><span class="avatar">' + escapeHtml(initial) + '</span><span><strong>' + escapeHtml(name) + '</strong><small>' + escapeHtml(role) + '</small></span></div><button class="icon-button" data-action="logout" aria-label="خروج">' + icon("logout") + "</button></div></header>" +
-      '<div class="content">' + renderDashboard() + "</div>" + renderNotificationsPanel() +
+      '<div class="content">' + content + "</div>" + renderNotificationsPanel() +
     "</main></div>" + (state.toast ? '<div class="toast" role="status">' + escapeHtml(state.toast) + "</div>" : "");
 }
-
 function render() {
   if (state.view === "loading") return renderLoading();
   if (state.view === "login") return renderLogin();
@@ -167,33 +175,66 @@ function render() {
 }
 
 async function loadWorkspace() {
-  state.view = "loading";
-  render();
+  state.view = "shell";
   state.dashboard = null;
   state.dashboardError = "";
   state.notifications = [];
   state.notificationError = "";
+  state.activeModule = "dashboard";
+  state.moduleArgs = {};
+  state.moduleError = "";
   if (state.context?.profile?.source_system === "kh2") {
-    state.view = "shell";
+    state.moduleLoading = true;
+    render();
+    try {
+      state.moduleData = await loadModuleData("dashboard", state.context);
+    } catch (error) {
+      state.moduleError = friendlyError(error);
+    }
+    state.moduleLoading = false;
     render();
     return;
   }
+  state.moduleLoading = false;
   const results = await Promise.allSettled([loadDashboard(), loadNotifications(8)]);
   if (results[0].status === "fulfilled") state.dashboard = results[0].value;
   else state.dashboardError = "دریافت آمار از پایگاه داده انجام نشد.";
   if (results[1].status === "fulfilled") state.notifications = results[1].value;
   else state.notificationError = "دریافت اعلان‌ها انجام نشد.";
-  state.view = "shell";
+  state.moduleData = state.dashboard;
   render();
 }
 
+async function openModule(key, args = {}) {
+  state.activeModule = key;
+  state.moduleArgs = args;
+  state.moduleError = "";
+  state.moduleData = null;
+  state.sidebarOpen = false;
+  state.showNotifications = false;
+  state.view = "shell";
+  if (key === "dashboard" && state.context?.profile?.source_system !== "kh2") {
+    state.moduleData = state.dashboard;
+    render();
+    return;
+  }
+  state.moduleLoading = true;
+  render();
+  try {
+    state.moduleData = await loadModuleData(key, state.context, args);
+  } catch (error) {
+    state.moduleError = friendlyError(error);
+  }
+  state.moduleLoading = false;
+  render();
+}
 async function applyAccessGates() {
   if (!state.context || state.context.access_state !== "active") {
     state.view = "access";
     render();
     return;
   }
-  const isManager = (state.context.roles || []).some(role => role.role_key === "manager");
+  const isManager = (state.context.roles || []).some(role => ["manager", "kh2_admin"].includes(role.role_key));
   if (isManager) {
     const assurance = await getMfaAssurance();
     if (assurance?.currentLevel !== "aal2") {
@@ -293,7 +334,16 @@ function friendlyError(error) {
     ACCOUNT_NOT_READY: "ابتدا رمز اولیه حساب را تغییر دهید.",
     WRONG_PASSWORD: "رمز فعلی صحیح نیست.",
     WEAK_PASSWORD: "رمز جدید ضعیف است یا با رمز فعلی/کد ملی یکسان است.",
-    PASSWORD_UPDATE_FAILED: "تغییر رمز در سرور انجام نشد."
+    PASSWORD_UPDATE_FAILED: "تغییر رمز در سرور انجام نشد.",
+    KH2_FORBIDDEN: "این حساب برای مشاهده یا تغییر این اطلاعات مجوز ندارد.",
+    ACCESS_DENIED: "دسترسی به این عملیات برای نقش فعلی مجاز نیست.",
+    EXAM_NOT_STARTED: "زمان شروع آزمون هنوز فرا نرسیده است.",
+    EXAM_EXPIRED: "مهلت این آزمون پایان یافته است.",
+    FORM_CLOSED: "مهلت پاسخ‌گویی به این فرم پایان یافته است.",
+    FORM_ALREADY_SUBMITTED: "پاسخ این فرم قبلاً ثبت شده است.",
+    CAPACITY_FULL: "ظرفیت این کلاس تکمیل شده است.",
+    REGISTRATION_CLOSED: "بازه ثبت‌نام این کلاس پایان یافته است.",
+    UNKNOWN_MODULE_ACTION: "این عملیات در نسخه فعلی فعال نیست."
   };
   if (map[code]) return map[code];
   if (/failed to fetch|network/i.test(code)) return "ارتباط با سرور برقرار نشد. اتصال شبکه را بررسی کنید.";
@@ -305,12 +355,44 @@ async function handleClick(event) {
   if (!button) return;
   const action = button.dataset.action;
   try {
-    if (action === "toggle-password") {
+    if (action === "open-module") {
+      await openModule(button.dataset.module);
+    } else if (action === "student-profile") {
+      await openModule("student-profile", { studentId: button.dataset.id });
+    } else if (action === "fill-form") {
+      await openModule("form-fill", { formId: button.dataset.id });
+    } else if (action === "start-exam") {
+      const attemptId = await runModuleAction("start-exam", { exam_id: button.dataset.id });
+      await openModule("exam-session", { attemptId: String(attemptId) });
+    } else if (action === "toggle-exam") {
+      await runModuleAction("toggle-exam", { exam_id: button.dataset.id, published: button.dataset.published === "true" });
+      showToast("وضعیت انتشار آزمون به‌روزرسانی شد.");
+      await openModule("exams");
+    } else if (action === "submit-exam") {
+      await runModuleAction("submit-exam", { attempt_id: button.dataset.id });
+      showToast("پاسخ‌های ذخیره‌شده برای تصحیح ارسال شدند.");
+      await openModule("exams");
+    } else if (action === "register-extra") {
+      await runModuleAction("register-extracurricular", { class_id: button.dataset.id });
+      showToast("درخواست ثبت‌نام ارسال شد.");
+      await openModule("extracurricular");
+    } else if (action === "poll-results") {
+      await openModule("poll-results", { pollId: button.dataset.id });
+    } else if (action === "open-ledger") {
+      await openModule("ledger", { assignmentId: button.dataset.id });
+    } else if (action === "appointment-status") {
+      await runModuleAction("set-appointment-status", { appointment_id: button.dataset.id, status: button.dataset.status });
+      showToast("وضعیت درخواست ملاقات تغییر کرد.");
+      await openModule("appointments");
+    } else if (action === "export-report") {
+      downloadRowsCsv(state.moduleData?.rows || []);
+    } else if (action === "toggle-password") {
       const input = document.getElementById("login-password");
       if (input) input.type = input.type === "password" ? "text" : "password";
     } else if (action === "logout") {
       await signOut();
       state.user = null; state.session = null; state.context = null;
+      state.moduleData = null; state.moduleError = ""; state.moduleArgs = {};
       state.view = "login"; state.loginError = ""; state.loading = false;
       render();
     } else if (action === "theme") {
@@ -334,15 +416,117 @@ async function handleClick(event) {
       render();
     }
   } catch (error) {
-    state.toast = friendlyError(error);
-    render();
+    showToast(friendlyError(error));
   }
+}
+
+function downloadRowsCsv(rows) {
+  if (!Array.isArray(rows) || !rows.length) {
+    showToast("داده‌ای برای خروجی وجود ندارد.");
+    return;
+  }
+  const columns = [...new Set(rows.flatMap(row => Object.keys(row || {})))];
+  const cell = value => '"' + String(value == null ? "" : typeof value === "object" ? JSON.stringify(value) : value).replace(/"/g, '""') + '"';
+  const csv = "\uFEFF" + [columns.map(cell).join(","), ...rows.map(row => columns.map(key => cell(row[key])).join(","))].join("\r\n");
+  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "school-manager-report.csv";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+async function handleModuleForm(event, form) {
+  const kind = form.dataset.moduleForm;
+  const data = new FormData(form);
+  const value = name => String(data.get(name) || "").trim();
+  const stamp = name => {
+    const date = new Date(value(name));
+    if (!value(name) || Number.isNaN(date.getTime())) throw new Error("INVALID_DATA");
+    return date.toISOString();
+  };
+  if (kind === "global-search") {
+    await openModule("search", { query: value("query") });
+    return;
+  }
+  let action, payload, nextModule = state.activeModule, nextArgs = state.moduleArgs;
+  if (kind === "score") {
+    action = "save-score";
+    payload = {
+      student_id: value("student_id"), class_id: value("class_id"), subject_id: value("subject_id"),
+      period: value("period"), continuous_score: value("continuous_score"), final_score: value("final_score")
+    };
+  } else if (kind === "attendance") {
+    const status = value("status");
+    action = "save-attendance";
+    payload = {
+      student_id: value("student_id"), class_id: value("class_id"), subject_id: value("subject_id"),
+      attendance_date: value("attendance_date"), status,
+      delay_minutes: ["late", "early_departure"].includes(status) ? value("delay_minutes") : 0,
+      note: value("note")
+    };
+  } else if (kind === "assignment") {
+    action = "create-assignment";
+    payload = {
+      title: value("title"), description: value("description"), class_id: value("class_id"),
+      subject_id: value("subject_id"), teacher_id: value("teacher_id") || state.context?.user_id,
+      due_at: stamp("due_at")
+    };
+  } else if (kind === "calendar-event") {
+    const start = stamp("start_at"), end = stamp("end_at");
+    if (new Date(end) <= new Date(start)) throw new Error("INVALID_DATA");
+    action = "create-calendar-event";
+    payload = { title: value("title"), event_type: value("event_type"), start_at: start, end_at: end, description: value("description") };
+  } else if (kind === "delay-register") {
+    action = "kh2-register-delay";
+    payload = { student_id: value("student_id"), date_on: value("date_on"), note: value("note"), excuse_reason: value("excuse_reason") };
+  } else if (kind === "delay-appeal") {
+    action = "kh2-send-appeal";
+    payload = { delay_id: form.dataset.delayId, reason: value("reason") };
+  } else if (kind === "appeal-review") {
+    action = "kh2-review-appeal";
+    payload = { appeal_id: form.dataset.appealId, status: event.submitter?.value || "approved", response: value("response") };
+  } else if (kind === "appointment-book") {
+    action = "book-appointment";
+    payload = { slot_id: form.dataset.slotId, subject: value("subject"), description: value("description") };
+  } else if (kind === "poll-vote") {
+    action = "vote-poll";
+    payload = { poll_id: form.dataset.pollId, option_id: value("option_id") };
+  } else if (kind === "form-fill") {
+    const answers = {};
+    for (const [key, answer] of data.entries()) {
+      if (Object.prototype.hasOwnProperty.call(answers, key)) {
+        if (!Array.isArray(answers[key])) answers[key] = [answers[key]];
+        answers[key].push(answer);
+      } else answers[key] = answer;
+    }
+    action = "submit-form";
+    payload = { form_id: form.dataset.formId, answers };
+    nextModule = "forms";
+    nextArgs = {};
+  } else if (kind === "exam-answer") {
+    action = "save-exam-answer";
+    payload = {
+      attempt_id: state.moduleArgs?.attemptId, question_id: form.dataset.questionId,
+      option_id: value("option_id"), answer_text: value("answer_text")
+    };
+  } else {
+    return;
+  }
+  await runModuleAction(action, payload);
+  showToast(kind === "exam-answer" ? "پاسخ ذخیره شد." : "عملیات با موفقیت ثبت شد.");
+  await openModule(nextModule, nextArgs);
 }
 
 async function handleSubmit(event) {
   const form = event.target;
   if (!(form instanceof HTMLFormElement)) return;
-  if (form.id === "login-form") {
+  if (form.dataset.moduleForm) {
+    event.preventDefault();
+    try { await handleModuleForm(event, form); }
+    catch (error) { showToast(friendlyError(error)); }
+  } else if (form.id === "login-form") {
     event.preventDefault();
     await handleLogin(form);
   } else if (form.id === "mfa-form") {
@@ -353,7 +537,6 @@ async function handleSubmit(event) {
     await handlePasswordChange(form);
   }
 }
-
 async function mountApp() {
   try {
     getSupabase();

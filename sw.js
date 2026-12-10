@@ -1,4 +1,4 @@
-const CACHE_NAME = "school-manager-shell-v2";
+const CACHE_NAME = "school-manager-shell-v3";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -7,6 +7,8 @@ const APP_SHELL = [
   "./manifest.webmanifest",
   "./src/main.js",
   "./src/app.js",
+  "./src/services/modules.js",
+  "./src/ui/modules.js",
   "./src/lib/supabase.js",
   "./src/services/auth.js",
   "./src/services/dashboard.js",

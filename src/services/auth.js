@@ -17,7 +17,10 @@ function isMissingContextFunction(error) {
 function fallbackCapabilities(role) {
   const map = {
     manager: ["*"],
-    teacher: ["dashboard:read", "classes:read", "students:read:assigned", "grades:write", "attendance:write", "assignments:manage", "exams:manage"],
+    kh2_admin: ["dashboard:read", "students:read", "delays:manage", "reports:read", "appeals:review:limited", "ledger:manage", "users:manage"],
+    deputy: ["dashboard:read", "students:read", "delays:manage", "reports:read", "requests:manage"],
+    gate_representative: ["dashboard:read", "delays:create:others", "delays:read:own", "appeals:review:limited"],
+    teacher: ["dashboard:read", "classes:read", "students:read:assigned", "grades:write", "attendance:write", "assignments:manage", "exams:manage", "ledger:manage"],
     student: ["dashboard:read", "profile:read:self", "grades:read:self", "attendance:read:self", "assignments:submit", "exams:take", "appeals:create"]
   };
   return map[role] || [];
@@ -37,6 +40,30 @@ export async function getMyContext(user) {
 
   if (profileError) throw profileError;
   if (!profile) {
+    try {
+      const { data: legacy, error: legacyError } = await supabase.rpc("kh2_overview");
+      const me = !legacyError ? legacy?.me : null;
+      const roleMap = { admin: "kh2_admin", deputy: "deputy", teacher: "teacher", student: "student", gate: "gate_representative" };
+      const roleKey = roleMap[me?.role];
+      const gateDisabled = me?.role === "gate" && me?.gate_revoked_at && !me?.gate_assigned_at;
+      if (me && roleKey && !gateDisabled) {
+        return {
+          user_id: user.id,
+          display_name: me.full_name,
+          profile: { ...me, source_system: "kh2", active: true },
+          roles: [{
+            role_key: roleKey, scope_type: "school", scope_id: null,
+            source_system: "kh2", capabilities: fallbackCapabilities(roleKey)
+          }],
+          pending_roles: [],
+          access_state: "active",
+          legacy_mode: true,
+          migration_required: true
+        };
+      }
+    } catch {
+      // A non-KH2 account is expected to be rejected by the source-system RPC.
+    }
     return {
       user_id: user.id,
       profile: null,
