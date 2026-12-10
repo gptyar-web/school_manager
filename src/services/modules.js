@@ -46,7 +46,12 @@ async function loadKh2Module(key, args = {}) {
   if (key === "reports") return { followup: await rpc("kh2_followup") };
   if (key === "student-profile") {
     if (!args.studentId) return { overview: await kh2Overview() };
-    return { record: await rpc("kh2_student_record", { p_student: args.studentId }) };
+    const [record, overview] = await Promise.all([
+      rpc("kh2_student_record", { p_student: args.studentId }),
+      kh2Overview()
+    ]);
+    const student = (Array.isArray(overview?.students) ? overview.students : []).find(item => item.id === args.studentId) || null;
+    return { record, student };
   }
   return { overview: await kh2Overview() };
 }
