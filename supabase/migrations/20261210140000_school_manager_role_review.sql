@@ -4,7 +4,7 @@
 create or replace function public.sm_list_pending_roles()
 returns jsonb
 language plpgsql
-stable
+volatile
 security definer
 set search_path = pg_catalog, public, sm_private
 as $function$
@@ -34,7 +34,8 @@ begin
   from sm_private.user_roles r
   left join public.profiles p on p.id = r.user_id
   left join public.kh2_people k on k.id = r.user_id
-  where r.status = 'pending' and r.revoked_at is null;
+  where r.status = 'pending' and r.revoked_at is null
+    and r.source_system = 'kh2' and r.role_key = 'manager';
 
   return v_result;
 end;
@@ -66,8 +67,8 @@ begin
   perform public.assert_manager_session(auth.uid(), v_session);
 
   if p_user is null or p_user = auth.uid()
-     or p_source_system <> 'kh2' or p_role_key <> 'manager'
-     or p_decision not in ('approve', 'reject')
+     or p_source_system is distinct from 'kh2' or p_role_key is distinct from 'manager'
+     or coalesce(p_decision, '') not in ('approve', 'reject')
      or length(coalesce(p_reason, '')) > 500 then
     raise exception 'INVALID_DATA';
   end if;

@@ -53,6 +53,7 @@ async function loadKh2Module(key, args = {}) {
 
 export async function loadModuleData(key, context, args = {}) {
   const source = context?.profile?.source_system || "system";
+  if (key === "access-review") return { pendingRoles: await rpc("sm_list_pending_roles") };
   if (source === "kh2") return loadKh2Module(key, { ...args, role: context?.profile?.role });
   const supabase = getSupabase();
 

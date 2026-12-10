@@ -48,6 +48,7 @@ export function getVisibleModules(context) {
     if (kh2Only && !item.kh2) return false;
     if (kh2Only && context?.profile?.role === "deputy" && !context?.profile?.gate_assigned_at && ["students", "delays", "appeals"].includes(item.id)) return false;
     if (kh2Only && context?.profile?.role === "teacher" && item.id === "students") return false;
+    if (kh2Only && item.id === "access-review" && context?.profile?.role !== "manager") return false;
     if (kh2Only && context?.profile?.role !== "student" && ["grades", "attendance"].includes(item.id)) return false;
     if (!kh2Only && ["delays", "appeals", "ledger"].includes(item.id) &&
       !hasCapability(context, "users:manage") &&
