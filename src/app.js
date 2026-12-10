@@ -354,7 +354,15 @@ function friendlyError(error) {
     FORM_ALREADY_SUBMITTED: "پاسخ این فرم قبلاً ثبت شده است.",
     CAPACITY_FULL: "ظرفیت این کلاس تکمیل شده است.",
     REGISTRATION_CLOSED: "بازه ثبت‌نام این کلاس پایان یافته است.",
-    UNKNOWN_MODULE_ACTION: "این عملیات در نسخه فعلی فعال نیست."
+    UNKNOWN_MODULE_ACTION: "این عملیات در نسخه فعلی فعال نیست.",
+    FILE_TOO_LARGE: "حجم فایل باید حداکثر ۲۰ مگابایت باشد.",
+    QUESTION_REQUIRED: "برای ساخت آزمون حداقل یک سؤال انتخاب کنید.",
+    QUESTION_SUBJECT_MISMATCH: "سؤال انتخاب‌شده باید متعلق به درس آزمون باشد.",
+    TEACHER_ASSIGNMENT_MISSING: "دبیر انتخاب‌شده برای این کلاس و درس تخصیص ندارد.",
+    INVALID_SCORE: "نمره یا بارم واردشده معتبر نیست.",
+    FEEDBACK_REQUIRED: "برای درخواست اصلاح، نوشتن بازخورد الزامی است.",
+    FIELD_REQUIRED: "حداقل یک فیلد با عنوان معتبر تعریف کنید.",
+    INVALID_OPTIONS: "حداقل دو گزینه معتبر وارد کنید."
   };
   if (map[code]) return map[code];
   if (/failed to fetch|network/i.test(code)) return "ارتباط با سرور برقرار نشد. اتصال شبکه را بررسی کنید.";
@@ -389,12 +397,46 @@ async function handleClick(event) {
       await openModule("extracurricular");
     } else if (action === "poll-results") {
       await openModule("poll-results", { pollId: button.dataset.id });
+    } else if (action === "toggle-form") {
+      await runModuleAction("toggle-form", { form_id: button.dataset.id, active: button.dataset.active === "true" });
+      showToast("وضعیت فرم تغییر کرد.");
+      await openModule("forms");
+    } else if (action === "toggle-poll-results") {
+      await runModuleAction("toggle-poll-results", { poll_id: button.dataset.id, show_results: button.dataset.show === "true" });
+      showToast("تنظیم نمایش نتایج تغییر کرد.");
+      await openModule("polls");
     } else if (action === "open-ledger") {
       await openModule("ledger", { assignmentId: button.dataset.id });
     } else if (action === "appointment-status") {
       await runModuleAction("set-appointment-status", { appointment_id: button.dataset.id, status: button.dataset.status });
       showToast("وضعیت درخواست ملاقات تغییر کرد.");
       await openModule("appointments");
+    } else if (action === "download-assignment") {
+      const tab = window.open("about:blank", "_blank");
+      try {
+        const url = await runModuleAction("signed-assignment-file", { file_path: button.dataset.path });
+        if (tab) tab.location.href = url;
+        else window.location.href = url;
+      } catch (error) {
+        tab?.close();
+        throw error;
+      }
+    } else if (action === "add-form-field") {
+      const list = document.getElementById("form-field-list");
+      const first = list?.querySelector(".builder-row");
+      if (first) {
+        const clone = first.cloneNode(true);
+        clone.querySelectorAll("input,textarea").forEach(input => {
+          if (input.type === "checkbox") input.checked = false;
+          else input.value = "";
+        });
+        const type = clone.querySelector('select[name="field_type"]');
+        if (type) type.value = "short_text";
+        list.appendChild(clone);
+      }
+    } else if (action === "remove-form-field") {
+      const list = document.getElementById("form-field-list");
+      if (list?.querySelectorAll(".builder-row").length > 1) button.closest(".builder-row")?.remove();
     } else if (action === "export-report") {
       downloadRowsCsv(state.moduleData?.rows || []);
     } else if (action === "enroll-mfa") {
@@ -457,6 +499,7 @@ async function handleModuleForm(event, form) {
   const kind = form.dataset.moduleForm;
   const data = new FormData(form);
   const value = name => String(data.get(name) || "").trim();
+  const checked = name => data.get(name) === "on";
   const stamp = name => {
     const date = new Date(value(name));
     if (!value(name) || Number.isNaN(date.getTime())) throw new Error("INVALID_DATA");
@@ -489,11 +532,141 @@ async function handleModuleForm(event, form) {
       subject_id: value("subject_id"), teacher_id: value("teacher_id") || state.context?.user_id,
       due_at: stamp("due_at")
     };
+  } else if (kind === "assignment-submit") {
+    const file = form.querySelector('input[type="file"]')?.files?.[0];
+    if (!file) throw new Error("INVALID_DATA");
+    action = "submit-assignment";
+    payload = { assignment_id: form.dataset.assignmentId, file, user_id: state.context?.user_id };
+    nextModule = "assignments"; nextArgs = {};
+  } else if (kind === "review-submission") {
+    action = "review-assignment-submission";
+    payload = {
+      submission_id: form.dataset.submissionId, status: value("status"),
+      score: value("score"), feedback: value("feedback")
+    };
+    if (payload.status === "graded" && payload.score === "") throw new Error("INVALID_SCORE");
+    if (payload.status === "needs_revision" && !payload.feedback) throw new Error("FEEDBACK_REQUIRED");
+    nextModule = "assignments"; nextArgs = {};
   } else if (kind === "calendar-event") {
     const start = stamp("start_at"), end = stamp("end_at");
     if (new Date(end) <= new Date(start)) throw new Error("INVALID_DATA");
     action = "create-calendar-event";
     payload = { title: value("title"), event_type: value("event_type"), start_at: start, end_at: end, description: value("description") };
+  } else if (kind === "exam-create") {
+    const subjectId = value("subject_id"), classId = value("class_id");
+    const selected = [...form.querySelectorAll(".exam-question-row")].filter(row => row.querySelector('input[type="checkbox"]')?.checked);
+    if (!selected.length) throw new Error("QUESTION_REQUIRED");
+    const bank = state.moduleData?.questionBank || [];
+    const questions = selected.map(row => {
+      const id = row.querySelector('input[type="checkbox"]').value;
+      const question = bank.find(item => item.id === id);
+      if (!question || question.subject_id !== subjectId) throw new Error("QUESTION_SUBJECT_MISMATCH");
+      const score = Number(row.querySelector('input[type="number"]').value);
+      if (!Number.isFinite(score) || score <= 0) throw new Error("INVALID_SCORE");
+      return { question_id: id, score };
+    });
+    const teacherId = value("teacher_id") || state.context?.user_id;
+    const assignments = state.moduleData?.bootstrap?.assignments || [];
+    if (!assignments.some(a => a.class_id === classId && a.subject_id === subjectId && a.teacher_id === teacherId)) {
+      throw new Error("TEACHER_ASSIGNMENT_MISSING");
+    }
+    const start = stamp("start_at"), end = stamp("end_at");
+    if (new Date(end) <= new Date(start)) throw new Error("INVALID_DATA");
+    action = "create-exam";
+    payload = {
+      exam: {
+        title: value("title"), description: value("description"), class_id: classId, subject_id: subjectId,
+        teacher_id: teacherId, start_at: start, end_at: end, duration_minutes: Number(value("duration_minutes")),
+        published: checked("published"), show_result_after_submit: checked("show_result_after_submit")
+      },
+      questions
+    };
+    nextModule = "exams"; nextArgs = {};
+  } else if (kind === "create-form") {
+    const fields = [...form.querySelectorAll(".builder-row")].map(row => {
+      const fieldType = row.querySelector('[name="field_type"]').value;
+      const options = row.querySelector('[name="field_options"]').value.split("\n").map(x => x.trim()).filter(Boolean);
+      return {
+        field_type: fieldType,
+        label: row.querySelector('[name="field_label"]').value.trim(),
+        placeholder: row.querySelector('[name="field_placeholder"]').value.trim(),
+        required: row.querySelector('[name="field_required"]').checked,
+        options: ["single_choice", "multiple_choice"].includes(fieldType) ? options : []
+      };
+    }).filter(x => x.label);
+    if (!fields.length) throw new Error("FIELD_REQUIRED");
+    action = "create-form";
+    payload = {
+      form: {
+        title: value("title"), description: value("description"), target_type: "all",
+        opens_at: stamp("opens_at"), closes_at: stamp("closes_at"),
+        active: checked("active"), allow_multiple: checked("allow_multiple")
+      },
+      fields
+    };
+    nextModule = "forms"; nextArgs = {};
+  } else if (kind === "create-poll") {
+    const options = value("options").split("\n").map(x => x.trim()).filter(Boolean);
+    if (options.length < 2) throw new Error("INVALID_OPTIONS");
+    action = "create-poll";
+    payload = {
+      poll: {
+        title: value("title"), description: value("description"), target_type: "all",
+        starts_at: stamp("starts_at"), ends_at: stamp("ends_at"),
+        anonymous: checked("anonymous"), show_results: checked("show_results")
+      },
+      options
+    };
+    nextModule = "polls"; nextArgs = {};
+  } else if (kind === "poll-vote") {
+    action = "vote-poll";
+    payload = { poll_id: form.dataset.pollId, option_id: value("option_id") };
+  } else if (kind === "appointment-slot") {
+    action = "create-appointment-slot";
+    payload = {
+      staff_id: value("staff_id") || state.context?.user_id, date: value("date"),
+      start_time: value("start_time"), end_time: value("end_time"),
+      location: value("location"), capacity: Number(value("capacity") || 1)
+    };
+  } else if (kind === "appointment-book") {
+    action = "book-appointment";
+    payload = { slot_id: form.dataset.slotId, subject: value("subject"), description: value("description") };
+  } else if (kind === "create-extra-class") {
+    action = "create-extra-class";
+    payload = {
+      title: value("title"), category: value("category"), teacher_id: value("teacher_id") || state.context?.user_id,
+      capacity: Number(value("capacity") || 1), location: value("location") || null,
+      starts_at: stamp("starts_at"), ends_at: stamp("ends_at"),
+      registration_start: stamp("registration_start"), registration_end: stamp("registration_end"),
+      description: value("description"), active: checked("active")
+    };
+  } else if (kind === "behavior-event") {
+    const category = (state.moduleData?.categories || []).find(x => x.id === value("category_id"));
+    if (!category) throw new Error("INVALID_DATA");
+    action = "create-behavior-event";
+    payload = {
+      student_id: value("student_id"), class_id: value("class_id"), subject_id: value("subject_id") || null,
+      event_date: value("event_date"), category: category.id, event_type: category.event_type,
+      title: value("title"), description: value("description"), points: Number(value("points")),
+      recorded_by: state.context?.user_id
+    };
+  } else if (kind === "behavior-category") {
+    action = "create-behavior-category";
+    payload = { title: value("title"), event_type: value("event_type"), default_points: Number(value("default_points")) };
+  } else if (kind === "bank-question") {
+    const type = value("question_type");
+    const options = value("options").split("\n").map(x => x.trim()).filter(Boolean).map((option, index) => ({
+      option_text: option, is_correct: index === Number(value("correct_index"))
+    }));
+    if (["multiple_choice", "true_false"].includes(type) && options.length < 2) throw new Error("INVALID_OPTIONS");
+    action = "save-bank-question";
+    payload = {
+      question: {
+        subject_id: value("subject_id"), question_type: type,
+        question_text: value("question_text"), default_score: Number(value("default_score"))
+      },
+      options: ["multiple_choice", "true_false"].includes(type) ? options : []
+    };
   } else if (kind === "delay-register") {
     action = "kh2-register-delay";
     payload = { student_id: value("student_id"), date_on: value("date_on"), note: value("note"), excuse_reason: value("excuse_reason") };
@@ -503,12 +676,6 @@ async function handleModuleForm(event, form) {
   } else if (kind === "appeal-review") {
     action = "kh2-review-appeal";
     payload = { appeal_id: form.dataset.appealId, status: event.submitter?.value || "approved", response: value("response") };
-  } else if (kind === "appointment-book") {
-    action = "book-appointment";
-    payload = { slot_id: form.dataset.slotId, subject: value("subject"), description: value("description") };
-  } else if (kind === "poll-vote") {
-    action = "vote-poll";
-    payload = { poll_id: form.dataset.pollId, option_id: value("option_id") };
   } else if (kind === "form-fill") {
     const answers = {};
     for (const [key, answer] of data.entries()) {
@@ -519,8 +686,7 @@ async function handleModuleForm(event, form) {
     }
     action = "submit-form";
     payload = { form_id: form.dataset.formId, answers };
-    nextModule = "forms";
-    nextArgs = {};
+    nextModule = "forms"; nextArgs = {};
   } else if (kind === "exam-answer") {
     action = "save-exam-answer";
     payload = {
