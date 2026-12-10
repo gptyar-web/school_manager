@@ -399,8 +399,11 @@ function renderExtracurricular(data, context) {
   const enrollments = safeList(data?.enrollments).map(x => [
     e(people.get(x.student_id)?.full_name || x.student_id), e(classes.find(c => c.id === x.class_id)?.title || "—"), e(x.status), displayTime(x.registered_at)
   ]);
+  const ownEnrollments = safeList(data?.enrollments).filter(x => x.student_id === context?.user_id);
   return page("فوق‌برنامه", "مدیریت کلاس‌ها، ظرفیت و درخواست‌های ثبت‌نام",
-    builder + card("کلاس‌ها", classTable) + (canManage ? card("ثبت‌نام‌ها", table(["دانش‌آموز", "کلاس", "وضعیت", "تاریخ"], enrollments)) : "")
+    builder + card("کلاس‌ها", classTable) +
+    (canManage ? card("ثبت‌نام‌ها", table(["دانش‌آموز", "کلاس", "وضعیت", "تاریخ"], enrollments)) :
+      student ? card("ثبت‌نام‌های من", table(["کلاس", "وضعیت", "تاریخ"], ownEnrollments.map(x => [e(classes.find(c => c.id === x.class_id)?.title || "—"), e(x.status), displayTime(x.registered_at)]))) : "")
   );
 }
 
@@ -419,14 +422,15 @@ function renderAppointments(data, context) {
     displayDate(x.date), e(x.start_time + " تا " + x.end_time), e(x.location || "—"), formatNumber(x.capacity),
     student ? '<form data-module-form="appointment-book" data-slot-id="' + e(x.id) + '" class="inline-book-form"><input name="subject" required placeholder="موضوع ملاقات"><input name="description" placeholder="توضیح کوتاه"><button class="small-button" type="submit">درخواست</button></form>' : "—"
   ]);
+  const people = profileMap(data?.bootstrap);
   const appointmentRows = appointments.map(a => {
     const slot = slotMap.get(a.slot_id) || {};
     const action = canManage ? '<button class="small-button" data-action="appointment-status" data-id="' + e(a.id) + '" data-status="approved">تأیید</button> <button class="small-button secondary" data-action="appointment-status" data-id="' + e(a.id) + '" data-status="rejected">رد</button>' : "—";
-    return [e(a.subject), e((slot.date || "—") + " " + (slot.start_time || "")), e(a.status), action];
+    return [e(a.subject), e(people.get(a.requester_id)?.full_name || "—"), e((slot.date || "—") + " " + (slot.start_time || "")), e(a.status), action];
   });
   return page("ملاقات اولیا", "رزرو زمان ملاقات و پیگیری درخواست‌ها",
     slotBuilder + card("زمان‌های قابل رزرو", table(["تاریخ", "ساعت", "محل", "ظرفیت", "درخواست"], slotRows)) +
-    card("درخواست‌های ثبت‌شده", table(["موضوع", "زمان", "وضعیت", "عملیات"], appointmentRows))
+    card("درخواست‌های ثبت‌شده", table(["موضوع", "درخواست‌دهنده", "زمان", "وضعیت", "عملیات"], appointmentRows))
   );
 }
 
