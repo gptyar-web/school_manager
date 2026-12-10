@@ -306,6 +306,25 @@ export async function runModuleAction(action, payload = {}) {
     case "kh2-review-appeal":
       return rpc("kh2_act", { p_action: "review_appeal", p_data: { appeal_id: payload.appeal_id, status: payload.status, response: payload.response } });
     case "kh2-mark-inbox": return rpc("kh2_inbox", { p_mark_read: false, p_item: payload.item_id });
+    case "link-bale-account": {
+      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError || !sessionData?.session?.access_token) throw new Error("SESSION_REQUIRED");
+      const { data, error } = await supabase.functions.invoke("school-bells-v2", {
+        body: {
+          path: "/bale/link-account",
+          method: "POST",
+          data: {
+            app: payload.app,
+            code: String(payload.code || "").trim().toLowerCase(),
+            confirm: true,
+            access_token: sessionData.session.access_token
+          }
+        }
+      });
+      if (error) throw error;
+      if (data?.error || data?.ok === false) throw new Error(data.error || "BALE_LINK_FAILED");
+      return data;
+    }
     case "read-notification": return rpc("read_notifications", { p_id: payload.notification_id || null });
     default: throw new Error("UNKNOWN_MODULE_ACTION");
   }

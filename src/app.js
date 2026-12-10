@@ -454,7 +454,7 @@ async function handleClick(event) {
     } else if (action === "logout") {
       await signOut();
       state.user = null; state.session = null; state.context = null;
-      state.moduleData = null; state.moduleError = ""; state.moduleArgs = {};
+      state.moduleData = null; state.moduleError = ""; state.moduleArgs = {}; state.mfaEnrollment = null; state.mfaFactors = [];
       state.view = "login"; state.loginError = ""; state.loading = false;
       render();
     } else if (action === "theme") {
@@ -670,6 +670,10 @@ async function handleModuleForm(event, form) {
       },
       options: ["multiple_choice", "true_false"].includes(type) ? options : []
     };
+  } else if (kind === "bale-link-account") {
+    action = "link-bale-account";
+    payload = { app: value("app"), code: value("code") };
+    nextModule = "school-bells"; nextArgs = {};
   } else if (kind === "delay-register") {
     action = "kh2-register-delay";
     payload = { student_id: value("student_id"), date_on: value("date_on"), note: value("note"), excuse_reason: value("excuse_reason") };
@@ -699,7 +703,7 @@ async function handleModuleForm(event, form) {
     return;
   }
   await runModuleAction(action, payload);
-  showToast(kind === "exam-answer" ? "پاسخ ذخیره شد." : "عملیات با موفقیت ثبت شد.");
+  showToast(kind === "exam-answer" ? "پاسخ ذخیره شد." : kind === "bale-link-account" ? "حساب به بازوی بله متصل شد." : "عملیات با موفقیت ثبت شد.");
   await openModule(nextModule, nextArgs);
 }
 
@@ -747,7 +751,7 @@ async function mountApp() {
     const supabase = getSupabase();
     supabase.auth.onAuthStateChange((event, session) => {
       if (event === "SIGNED_OUT") {
-        state.user = null; state.session = null; state.context = null;
+        state.user = null; state.session = null; state.context = null; state.mfaEnrollment = null; state.mfaFactors = [];
         state.view = "login"; state.loginError = ""; render();
       } else if (event === "TOKEN_REFRESHED") {
         state.session = session;

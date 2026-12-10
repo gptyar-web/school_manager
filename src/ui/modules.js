@@ -463,10 +463,15 @@ function renderSettings(data) {
 }
 
 function renderBells(data) {
-  return page("زنگ‌ها و پیام‌رسان‌ها", "وضعیت اتصال سامانه School Bells",
-    '<div class="notice warning">اتصال مستقیم این بخش هنوز فعال نشده است.</div><section class="module-card"><h2>حفظ امنیت نشست</h2><p>' +
-    e(data?.message || "پنل قدیمی از نشست مدیریتی جداگانه استفاده می‌کند و هنوز adapter تأییدشده برای Supabase Auth ندارد.") +
-    '</p><ul class="module-list"><li>توکن بله/ایتا در مرورگر قرار نمی‌گیرد.</li><li>ارسال واقعی پیام از این نسخه انجام نمی‌شود.</li><li>صف و سوابق قبلی دست‌نخورده باقی می‌مانند.</li></ul></section>'
+  const linkForm = '<section class="module-card"><h2>اتصال حساب به بازوی بله</h2><p class="module-description">از داخل گفت‌وگوی خصوصی با بازوی بله، گزینه «اتصال حساب مدرسه» را انتخاب کنید و کد یک‌بارمصرف ۲۴ رقمی را اینجا وارد کنید. رمز عبور مدرسه را در پیام‌رسان ارسال نکنید.</p>' +
+    '<form data-module-form="bale-link-account" class="module-form"><div class="module-form-grid">' +
+    select("app", ["system", "kh2"], x => x === "system" ? "سامانه آموزشی" : "سامانه اجرایی") +
+    field("code", "کد یک‌بارمصرف", "text", true, 'dir="ltr" minlength="24" maxlength="24" pattern="[a-fA-F0-9]{24}" autocomplete="one-time-code"') +
+    '</div><button class="primary-button compact" type="submit">تأیید اتصال حساب</button></form></section>';
+  return page("زنگ‌ها و پیام‌رسان‌ها", "اتصال حساب آموزشی و اجرایی به بازوی بله",
+    linkForm +
+    '<div class="notice warning">پنل مدیریت صف ارسال و تنظیمات پیام‌رسان هنوز از نشست مدیریتی قدیمی استفاده می‌کند و در این نسخه به‌صورت عملیاتی باز نشده است.</div>' +
+    '<section class="module-card"><h2>مرزهای امنیتی</h2><ul class="module-list"><li>کد اتصال یک‌بارمصرف است و پس از مصرف حذف می‌شود.</li><li>توکن نشست فقط در Edge Function رمزگذاری و ذخیره می‌شود؛ در پایگاه داده مرورگر قرار نمی‌گیرد.</li><li>دسترسی حساس بازو به نشست معتبر کوتاه‌مدت محدود است.</li><li>ارسال پیام، مدیریت صف و تغییر توکن از این صفحه انجام نمی‌شود.</li></ul></section>'
   );
 }
 
