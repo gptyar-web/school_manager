@@ -4,7 +4,7 @@ import { getVisibleModules, moduleTitle } from "../src/ui/modules.js";
 
 const context = (source, capabilities) => ({
   access_state: "active",
-  profile: { source_system: source },
+  profile: { source_system: source, role: "student" },
   roles: [{ role_key: "test", scope_type: "school", capabilities, source_system: source }]
 });
 
