@@ -246,7 +246,7 @@ async function applyAccessGates() {
     render();
     return;
   }
-  const isManager = (state.context.roles || []).some(role => ["manager", "kh2_admin"].includes(role.role_key));
+  const isManager = (state.context.roles || []).some(role => role.role_key === "manager");
   if (isManager) {
     const assurance = await getMfaAssurance();
     if (assurance?.currentLevel !== "aal2") {

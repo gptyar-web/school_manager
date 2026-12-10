@@ -1,6 +1,5 @@
 const ROLE_LABELS = Object.freeze({
   manager: "مدیر کل",
-  kh2_admin: "مدیر اجرایی",
   deputy: "معاون",
   teacher: "دبیر",
   student: "دانش‌آموز",
