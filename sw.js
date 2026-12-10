@@ -1,4 +1,4 @@
-const CACHE_NAME = "school-manager-shell-v1";
+const CACHE_NAME = "school-manager-shell-v2";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -13,7 +13,13 @@ const APP_SHELL = [
   "./src/domain/permissions.js",
   "./src/utils/format.js",
   "./assets/logo.svg",
-  "./assets/favicon.svg"
+  "./assets/favicon.svg",
+  "./assets/favicon-16x16.png",
+  "./assets/favicon-32x32.png",
+  "./assets/favicon.ico",
+  "./assets/apple-touch-icon.png",
+  "./assets/icon-192.png",
+  "./assets/icon-512.png"
 ];
 
 self.addEventListener("install", event => {
