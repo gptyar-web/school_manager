@@ -192,14 +192,14 @@ async function loadWorkspace() {
   state.dashboardError = "";
   state.notifications = [];
   state.notificationError = "";
-  state.activeModule = "dashboard";
+  state.activeModule = state.context?.profile?.source_system === "kh2" ? "dashboard-kh2" : "dashboard";
   state.moduleArgs = {};
   state.moduleError = "";
   if (state.context?.profile?.source_system === "kh2") {
     state.moduleLoading = true;
     render();
     try {
-      state.moduleData = await loadModuleData("dashboard", state.context);
+      state.moduleData = await loadModuleData("dashboard-kh2", state.context);
     } catch (error) {
       state.moduleError = friendlyError(error);
     }

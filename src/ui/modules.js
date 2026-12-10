@@ -9,7 +9,7 @@ const TITLES = {
   assignments: "تکالیف", exams: "آزمون‌ها", "exam-session": "شرکت در آزمون", timetable: "برنامه هفتگی",
   calendar: "تقویم مدرسه", forms: "فرم‌ها", "form-fill": "تکمیل فرم", polls: "نظرسنجی‌ها",
   "poll-results": "نتایج نظرسنجی", extracurricular: "فوق‌برنامه", appointments: "ملاقات اولیا",
-  reports: "گزارش‌ها", "reports-kh2": "گزارش‌های اجرایی", "student-profile-kh2": "پرونده اجرایی دانش‌آموز", search: "جست‌وجوی سراسری", inbox: "صندوق پیام", ledger: "دفتر دیجیتال",
+  reports: "گزارش‌ها", "reports-kh2": "گزارش‌های اجرایی", "student-profile-kh2": "پرونده اجرایی دانش‌آموز", search: "جست‌وجوی سراسری", inbox: "صندوق پیام", "inbox-kh2": "صندوق پیام اجرایی", ledger: "دفتر دیجیتال", "access-review": "تأیید نقش‌های واردشده",
   "student-profile": "پرونده دانش‌آموز", "school-bells": "زنگ‌ها و ارتباطات", settings: "تنظیمات"
 };
 const NAV = [
