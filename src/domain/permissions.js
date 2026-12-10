@@ -15,7 +15,10 @@ export function roleLabel(context) {
 
 export function hasCapability(context, capability, scope = {}) {
   if (!context || context.access_state !== "active") return false;
+  const targetSource = scope.sourceSystem || context.profile?.source_system || "system";
   return (context.roles || []).some(role => {
+    const roleSource = role.source_system || context.profile?.source_system || "system";
+    if (roleSource !== targetSource && roleSource !== "school_manager") return false;
     const capabilities = Array.isArray(role.capabilities) ? role.capabilities : [];
     if (capabilities.includes("*")) return true;
     if (!capabilities.includes(capability)) return false;

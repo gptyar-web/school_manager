@@ -55,3 +55,10 @@ test("System and KH2 capabilities are scoped to their source system", () => {
   assert.ok(!visible.includes("settings"));
   assert.ok(!visible.includes("access-review"));
 });
+
+test("hasCapability never leaks KH2 manager rights into System scope", () => {
+  const account = context("system", ["dashboard:read"]);
+  account.roles.push({ role_key: "manager", source_system: "kh2", scope_type: "school", capabilities: ["*"] });
+  assert.equal(hasCapability(account, "users:manage"), false);
+  assert.equal(hasCapability(account, "users:manage", { sourceSystem: "kh2" }), true);
+});
