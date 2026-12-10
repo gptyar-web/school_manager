@@ -44,6 +44,8 @@ test("role-review migration restricts approval to AAL2 managers and writes an au
   assert.match(sql, /public\.assert_manager_session/i);
   assert.match(sql, /public\.is_manager\(\)/i);
   assert.match(sql, /identity_links/i);
+  assert.match(sql, /kh2_people kp/i);
+  assert.match(sql, /kp\.role = 'admin'/i);
   assert.match(sql, /insert into sm_private\.audit_events/i);
   assert.match(sql, /status = 'pending'/i);
 });

@@ -82,6 +82,13 @@ begin
   if not found then raise exception 'PENDING_ROLE_NOT_FOUND'; end if;
 
   if not exists (
+    select 1 from public.kh2_people kp
+    where kp.id = p_user and kp.role = 'admin'
+  ) then
+    raise exception 'KH2_ADMIN_ROLE_REQUIRED' using errcode = '42501';
+  end if;
+
+  if not exists (
     select 1 from sm_private.identity_links l
     where l.source_system = 'kh2'
       and l.source_account_id = p_user

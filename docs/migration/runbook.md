@@ -110,3 +110,8 @@ Migration افزایشی `20261210130000_school_manager_write_guards.sql` دو R
 ### فاز B.2 — بررسی نقش مدیر اجرایی KH2
 
 Migration افزایشی `20261210140000_school_manager_role_review.sql` فهرست درخواست‌های نقش معلق و عملیات تأیید/رد را اضافه می‌کند. این دو RPC فقط برای مدیر کل فعال با نشست AAL2 و عامل TOTP تأییدشده اجرا می‌شوند، خودتأییدی ممنوع است، پیوند هویت KH2 باید verified باشد و هر تصمیم در `sm_private.audit_events` ثبت می‌شود.
+
+
+**پیش‌نیاز تأیید نقش:** پیش از اجرای Migration نقش‌ها بررسی شود که تابع نشست مدیر موجود باشد:
+`select to_regprocedure('public.assert_manager_session(uuid,uuid)') is not null;`
+این تابع در پروژه فعلی وجود دارد و عامل AAL2/TOTP مدیر را کنترل می‌کند؛ در محیط تازه، نبود آن باید پیش از اجرای Migration برطرف شود.
