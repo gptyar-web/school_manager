@@ -704,7 +704,7 @@ function renderAccessReview(data) {
 
 export function renderModule(key, data, context) {
   if (data?.unavailable) return page(moduleTitle(key), "این بخش به منبع مربوط متصل نیست.", '<div class="notice warning">' + e(data.message) + '</div>');
-  if (key === "dashboard") return renderKh2Dashboard(data, context);
+  if (key === "dashboard" || key === "dashboard-kh2") return renderKh2Dashboard(data, context);
   if (key === "students" || key === "students-kh2") return renderStudents(data);
   if (key === "teachers") return renderTeachers(data);
   if (key === "staff") return renderStaff(data);
