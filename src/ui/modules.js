@@ -629,7 +629,7 @@ export function renderModule(key, data, context) {
   if (key === "assignments") return renderAssignments(data, context);
   if (key === "timetable") return renderTimetable(data);
   if (key === "calendar") return renderCalendar(data, context);
-  if (key === "forms") return renderForms(data);
+  if (key === "forms") return renderForms(data, context);
   if (key === "form-fill") return renderFormFill(data);
   if (key === "polls") return renderPolls(data, context);
   if (key === "poll-results") return renderPollResults(data);

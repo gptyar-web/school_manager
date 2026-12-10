@@ -165,11 +165,12 @@ export async function loadModuleData(key, context, args = {}) {
     return { questions, bootstrap: core };
   }
   if (key === "appointments") {
-    const [slots, appointments] = await Promise.all([
+    const [slots, appointments, core] = await Promise.all([
       rows(supabase.from("appointment_slots").select("id,staff_id,date,start_time,end_time,location,capacity,active").order("date").order("start_time").limit(250)),
-      rows(supabase.from("appointments").select("id,slot_id,requester_id,subject,description,status,created_at,approved_at").order("created_at", { ascending: false }).limit(150))
+      rows(supabase.from("appointments").select("id,slot_id,requester_id,subject,description,status,created_at,approved_at").order("created_at", { ascending: false }).limit(150)),
+      bootstrap()
     ]);
-    return { slots, appointments };
+    return { slots, appointments, bootstrap: core };
   }
   if (key === "reports") {
     const kind = args.kind || "attendance";
