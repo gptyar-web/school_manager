@@ -512,10 +512,10 @@ function renderBells(data) {
     '<section class="module-card"><h2>مرزهای امنیتی</h2><ul class="module-list"><li>مدیریت توکن بله/ایتا از مرورگر انجام نمی‌شود.</li><li>ارسال پیام و تغییر وضعیت صف از این صفحه فعال نیست.</li><li>اتصال شخصی کاربران از بخش «اتصال به بازوی بله» انجام می‌شود.</li></ul></section>'
   );
 }
-function renderBaleLink() {
+function renderBaleLink(context) {
   const linkForm = '<section class="module-card"><h2>اتصال حساب مدرسه به بازوی بله</h2><p class="module-description">در گفت‌وگوی خصوصی با بازوی بله، گزینه «اتصال حساب مدرسه» را انتخاب کنید. کد یک‌بارمصرف ۲۴ رقمی را در این فرم وارد کنید. رمز عبور مدرسه را در پیام‌رسان ارسال نکنید.</p>' +
     '<form data-module-form="bale-link-account" class="module-form"><div class="module-form-grid">' +
-    select("app", ["system", "kh2"], x => x === "system" ? "سامانه آموزشی" : "سامانه اجرایی") +
+    select("app", ["system", "kh2"], x => x === "system" ? "سامانه آموزشی" : "سامانه اجرایی", context?.profile?.source_system === "kh2" ? "kh2" : "system") +
     field("code", "کد یک‌بارمصرف", "text", true, 'dir="ltr" minlength="24" maxlength="24" pattern="[a-fA-F0-9]{24}" autocomplete="one-time-code"') +
     '</div><button class="primary-button compact" type="submit">تأیید اتصال حساب</button></form></section>';
   return page("اتصال به بازوی بله", "اتصال امن حساب فعلی بدون ارسال رمز عبور",
@@ -738,7 +738,7 @@ export function renderModule(key, data, context) {
   if (key === "search") return renderSearch(data);
   if (key === "student-profile-kh2") return renderKh2StudentProfile(data);
   if (key === "student-profile") return renderStudentProfile(data);
-  if (key === "bale-link") return renderBaleLink();
+  if (key === "bale-link") return renderBaleLink(context);
   if (key === "school-bells") return renderBells(data);
   if (key === "access-review") return renderAccessReview(data);
   if (key === "settings") return renderSettings(data);
