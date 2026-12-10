@@ -552,11 +552,17 @@ function renderLedger(data) {
 
 function renderInbox(data) {
   if (data?.inbox) return page("صندوق پیام اجرایی", "اعلان‌های دفتر اجرایی",
-    '<p class="module-meta">خوانده‌نشده: ' + formatNumber(data.inbox.unread || 0) + '</p>' +
-    table(["نوع", "تاریخ", "پیام", "وضعیت"], safeList(data.inbox.items).map(x => [e(x.kind), displayDate(x.date_on), e(x.message || x.kind), x.read_at ? "خوانده‌شده" : "جدید"]))
+    '<div class="module-toolbar"><p class="module-meta">خوانده‌نشده: ' + formatNumber(data.inbox.unread || 0) + '</p><button class="small-button secondary" data-action="kh2-mark-all">خواندن همه</button></div>' +
+    table(["نوع", "تاریخ", "پیام", "وضعیت", "عملیات"], safeList(data.inbox.items).map(x => [
+      e(x.kind), displayDate(x.date_on), e(x.message || x.kind), x.read_at ? "خوانده‌شده" : "جدید",
+      x.read_at ? "—" : '<button class="small-button" data-action="kh2-mark-inbox" data-id="' + e(x.id) + '">خواندم</button>'
+    ]))
   );
   return page("اعلان‌ها", "آخرین اعلان‌های شخصی حساب",
-    table(["عنوان", "متن", "تاریخ", "وضعیت"], safeList(data?.notifications).map(x => [e(x.title), e(x.body || "—"), displayTime(x.created_at), x.read_at ? "خوانده‌شده" : "جدید"]))
+    table(["عنوان", "متن", "تاریخ", "وضعیت", "عملیات"], safeList(data?.notifications).map(x => [
+      e(x.title), e(x.body || "—"), displayTime(x.created_at), x.read_at ? "خوانده‌شده" : "جدید",
+      x.read_at ? "—" : '<button class="small-button" data-action="mark-notification" data-id="' + e(x.id) + '">خواندم</button>'
+    ]))
   );
 }
 

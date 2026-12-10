@@ -418,6 +418,9 @@ async function handleClick(event) {
       await runModuleAction("set-appointment-status", { appointment_id: button.dataset.id, status: button.dataset.status });
       showToast("وضعیت درخواست ملاقات تغییر کرد.");
       await openModule("appointments");
+    } else if (action === "kh2-mark-inbox" || action === "kh2-mark-all") {
+      await runModuleAction("kh2-mark-inbox", { item_id: action === "kh2-mark-all" ? null : button.dataset.id });
+      await openModule("inbox");
     } else if (action === "download-assignment") {
       const tab = window.open("about:blank", "_blank");
       try {

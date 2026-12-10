@@ -316,6 +316,7 @@ export async function runModuleAction(action, payload = {}) {
     case "kh2-review-appeal":
       return rpc("kh2_act", { p_action: "review_appeal", p_data: { appeal_id: payload.appeal_id, status: payload.status, response: payload.response } });
     case "kh2-mark-inbox": return rpc("kh2_inbox", { p_mark_read: false, p_item: payload.item_id });
+    case "kh2-mark-inbox": return rpc("kh2_inbox", { p_mark_read: !payload.item_id, p_item: payload.item_id || null });
     case "review-role": return rpc("sm_review_role", {
       p_user: payload.user_id, p_source_system: payload.source_system, p_role_key: payload.role_key,
       p_decision: payload.decision, p_reason: payload.reason || null
