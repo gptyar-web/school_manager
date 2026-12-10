@@ -430,13 +430,30 @@ function renderReports(data) {
       card("تغییر کلاس‌ها", table(["تاریخ مؤثر", "کلاس قبلی", "کلاس جدید"], moves.map(x => [displayDate(x.effective_on), e(x.previous_class), e(x.new_class)])))
     );
   }
-  const reportRows = safeList(data?.rows), alerts = safeList(data?.alerts);
-  return page("گزارش‌ها", "گزارش‌های صفحه‌بندی‌شده و هشدار غیبت",
-    '<div class="module-toolbar"><button class="small-button" data-action="export-report">خروجی CSV</button><span class="module-meta">نوع گزارش: ' + e(data?.kind || "attendance") + ' · ' + formatNumber(data?.total || reportRows.length) + ' ردیف</span></div>' +
-    card("دانش‌آموزان دارای غیبت زیاد", table(["دانش‌آموز", "کل", "موجه", "غیرموجه", "تأخیر"], alerts.map(x => [e(x.full_name), formatNumber(x.total), formatNumber(x.excused), formatNumber(x.unexcused), formatNumber(x.late)]))) +
-    card("داده‌های گزارش", reportRows.length ? table(["شناسه", "دانش‌آموز", "کلاس", "وضعیت", "تاریخ"], reportRows.map(x => [
-      e(x.id || x.student_id || "—"), e(x.full_name || x.student_id || "—"), e(x.class_id || "—"), e(x.status || "—"), displayDate(x.attendance_date || x.created_at)
-    ])) : empty("برای فیلتر فعلی داده‌ای یافت نشد."))
+  const reportRows = safeList(data?.rows), alerts = safeList(data?.alerts), core = data?.bootstrap || {};
+  const people = profileMap(core), classes = classMap(core), subjects = subjectMap(core);
+  const kinds = ["students", "teachers", "classes", "scores", "averages", "attendance", "homework", "exams", "exam_results", "discipline", "behavior", "objections", "extracurricular", "forms", "polls"];
+  const labels = {students:"دانش‌آموزان",teachers:"دبیران",classes:"کلاس‌ها",scores:"نمرات",averages:"میانگین‌ها",attendance:"حضور و غیاب",homework:"تکالیف",exams:"آزمون‌ها",exam_results:"نتایج آزمون",discipline:"انضباط",behavior:"رفتار",objections:"اعتراض‌ها",extracurricular:"فوق‌برنامه",forms:"فرم‌ها",polls:"نظرسنجی‌ها"};
+  const filterForm = '<form data-module-form="report-filter" class="module-card module-form"><div class="module-form-grid">' +
+    select("kind", kinds, x => labels[x], data?.kind || "attendance") +
+    select("class_id", safeList(core.classes), x => x.title, "", false) +
+    select("student_id", safeList(core.profiles).filter(p => p.role === "student"), x => x.full_name, "", false) +
+    select("subject_id", safeList(core.subjects), x => x.title, "", false) +
+    select("status", ["present","absent","excused","unexcused","late","submitted","graded","needs_revision","pending","approved","rejected"], x => x, "", false) +
+    field("from", "از تاریخ", "date", false) + field("to", "تا تاریخ", "date", false) +
+    '</div><button class="primary-button compact" type="submit">اجرای گزارش</button></form>';
+  const reportTable = table(["شناسه", "شخص", "کلاس", "درس / عنوان", "وضعیت", "تاریخ"], reportRows.map(x => [
+    e(x.id || x.student_id || x.teacher_id || "—"),
+    e(x.full_name || people.get(x.student_id)?.full_name || people.get(x.teacher_id)?.full_name || x.title || "—"),
+    e(classes.get(x.class_id)?.title || x.class_id || "—"),
+    e(subjects.get(x.subject_id)?.title || x.title || x.category || "—"),
+    e(x.status || x.event_type || "—"),
+    displayDate(x.attendance_date || x.event_date || x.submitted_at || x.registered_at || x.start_at || x.created_at)
+  ]));
+  return page("گزارش‌ها", "گزارش‌های صفحه‌بندی‌شده با فیلتر تاریخ، کلاس، دانش‌آموز، درس و وضعیت",
+    filterForm + '<div class="module-toolbar"><button class="small-button" data-action="export-report">خروجی CSV</button><span class="module-meta">نوع گزارش: ' + e(labels[data?.kind] || data?.kind || "attendance") + ' · ' + formatNumber(data?.total || reportRows.length) + ' ردیف</span></div>' +
+    card("دانش‌آموزان دارای غیبت زیاد (۳۰ روز اخیر)", table(["دانش‌آموز", "کل", "موجه", "غیرموجه", "تأخیر"], alerts.map(x => [e(x.full_name), formatNumber(x.total), formatNumber(x.excused), formatNumber(x.unexcused), formatNumber(x.late)]))) +
+    card("داده‌های گزارش", reportTable)
   );
 }
 

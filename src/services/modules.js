@@ -174,9 +174,12 @@ export async function loadModuleData(key, context, args = {}) {
   }
   if (key === "reports") {
     const kind = args.kind || "attendance";
-    const result = await rpc("school_report", { p_kind: kind, p_filters: args.filters || {}, p_offset: 0, p_limit: 200 });
-    const alerts = await rpc("get_absence_alerts", { p_from: offsetDay(-30), p_to: today() }).catch(() => []);
-    return { ...result, alerts, kind };
+    const [result, alerts, core] = await Promise.all([
+      rpc("school_report", { p_kind: kind, p_filters: args.filters || {}, p_offset: 0, p_limit: 200 }),
+      rpc("get_absence_alerts", { p_from: offsetDay(-30), p_to: today() }).catch(() => []),
+      bootstrap()
+    ]);
+    return { ...result, alerts, kind, bootstrap: core };
   }
   if (key === "search") {
     const query = String(args.query || "").trim();

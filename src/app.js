@@ -586,6 +586,10 @@ async function handleModuleForm(event, form) {
       questions
     };
     nextModule = "exams"; nextArgs = {};
+  } else if (kind === "report-filter") {
+    const filters = Object.fromEntries(["class_id", "student_id", "subject_id", "status", "from", "to"].filter(key => value(key)).map(key => [key, value(key)]));
+    await openModule("reports", { kind: value("kind") || "attendance", filters });
+    return;
   } else if (kind === "create-form") {
     const fields = [...form.querySelectorAll(".builder-row")].map(row => {
       const fieldType = row.querySelector('[name="field_type"]').value;
