@@ -12,6 +12,8 @@ const APP_SHELL = [
   "./src/lib/supabase.js",
   "./src/services/auth.js",
   "./src/services/dashboard.js",
+  "./src/services/modules.js",
+  "./src/ui/modules.js",
   "./src/domain/permissions.js",
   "./src/utils/format.js",
   "./assets/logo.svg",
@@ -25,7 +27,10 @@ const APP_SHELL = [
 ];
 
 self.addEventListener("install", event => {
-  event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(APP_SHELL)).then(() => self.skipWaiting()));
+  event.waitUntil(caches.open(CACHE_NAME).then(async cache => {
+    await cache.addAll(APP_SHELL);
+    await cache.add("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2").catch(() => {});
+  }).then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", event => {
@@ -35,13 +40,19 @@ self.addEventListener("activate", event => {
 self.addEventListener("fetch", event => {
   const request = event.request;
   const url = new URL(request.url);
-  if (request.method !== "GET" || url.origin !== self.location.origin) return;
-  if (url.pathname.includes("/auth/") || url.pathname.includes("/rest/") || url.pathname.includes("/storage/")) return;
+  const isSupabaseLibrary = url.origin === "https://cdn.jsdelivr.net" &&
+    url.pathname.startsWith("/npm/@supabase/supabase-js@2");
+  if (request.method !== "GET" || (url.origin !== self.location.origin && !isSupabaseLibrary)) return;
+  if (url.origin === self.location.origin &&
+      (url.pathname.includes("/auth/") || url.pathname.includes("/rest/") || url.pathname.includes("/storage/"))) return;
   event.respondWith(fetch(request).then(response => {
-    if (response.ok && response.type === "basic") {
+    if (response.ok && (response.type === "basic" || response.type === "cors")) {
       const copy = response.clone();
       caches.open(CACHE_NAME).then(cache => cache.put(request, copy));
     }
     return response;
-  }).catch(() => caches.match(request).then(cached => cached || caches.match("./index.html"))));
+  }).catch(() => caches.match(request).then(cached => {
+    if (cached) return cached;
+    return url.origin === self.location.origin ? caches.match("./index.html") : Response.error();
+  })));
 });
