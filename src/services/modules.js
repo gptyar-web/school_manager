@@ -86,22 +86,24 @@ export async function loadModuleData(key, context, args = {}) {
     return { rows: data, bootstrap: core };
   }
   if (key === "exams") {
-    const [data, core] = await Promise.all([
+    const [data, core, questionBank] = await Promise.all([
       rows(supabase.from("exams").select("id,title,description,class_id,subject_id,teacher_id,start_at,end_at,duration_minutes,max_score,published,show_result_after_submit,created_at").order("start_at", { ascending: false }).limit(100)),
-      bootstrap()
+      bootstrap(),
+      rows(supabase.from("question_bank").select("id,teacher_id,subject_id,question_type,question_text,default_score").order("created_at", { ascending: false }).limit(500))
     ]);
-    return { rows: data, bootstrap: core };
+    return { rows: data, bootstrap: core, questionBank };
   }
   if (key === "exam-session") {
     if (!args.attemptId) throw new Error("EXAM_ATTEMPT_MISSING");
     return { attempt: await rpc("get_exam_attempt", { p_attempt: args.attemptId }) };
   }
   if (key === "assignments") {
-    const [data, core] = await Promise.all([
+    const [data, core, submissions] = await Promise.all([
       rows(supabase.from("assignments").select("id,title,description,class_id,subject_id,teacher_id,due_at,created_at").order("due_at", { ascending: false }).limit(150)),
-      bootstrap()
+      bootstrap(),
+      rows(supabase.from("assignment_submissions").select("id,assignment_id,student_id,file_path,original_name,status,score,feedback,attempt,submitted_at,reviewed_at").order("submitted_at", { ascending: false }).limit(250))
     ]);
-    return { rows: data, bootstrap: core };
+    return { rows: data, bootstrap: core, submissions };
   }
   if (key === "timetable") {
     const [entries, periods, core] = await Promise.all([
@@ -139,12 +141,28 @@ export async function loadModuleData(key, context, args = {}) {
   }
   if (key === "poll-results") return { result: await rpc("school_poll_results", { p_poll: args.pollId }) };
   if (key === "extracurricular") {
-    const [classes, counts, core] = await Promise.all([
+    const [classes, counts, core, enrollments] = await Promise.all([
       rows(supabase.from("extracurricular_classes").select("id,title,description,category,teacher_id,capacity,location,starts_at,ends_at,registration_start,registration_end,active").order("starts_at")),
       rpc("extracurricular_counts"),
+      bootstrap(),
+      rows(supabase.from("extracurricular_enrollments").select("id,class_id,student_id,status,registered_at").order("registered_at", { ascending: false }).limit(250))
+    ]);
+    return { classes, counts: counts || {}, bootstrap: core, enrollments };
+  }
+  if (key === "behavior") {
+    const [events, categories, core] = await Promise.all([
+      rows(supabase.from("behavior_events").select("id,student_id,class_id,subject_id,event_date,category,event_type,title,description,points,recorded_by,created_at").order("event_date", { ascending: false }).limit(250)),
+      rows(supabase.from("behavior_categories").select("id,title,event_type,default_points,active").order("title")),
       bootstrap()
     ]);
-    return { classes, counts: counts || {}, bootstrap: core };
+    return { events, categories, bootstrap: core };
+  }
+  if (key === "question-bank") {
+    const [questions, core] = await Promise.all([
+      rows(supabase.from("question_bank").select("id,teacher_id,subject_id,question_type,question_text,default_score,created_at").order("created_at", { ascending: false }).limit(500)),
+      bootstrap()
+    ]);
+    return { questions, bootstrap: core };
   }
   if (key === "appointments") {
     const [slots, appointments] = await Promise.all([
@@ -206,6 +224,65 @@ export async function runModuleAction(action, payload = {}) {
       }).select("id").single();
       if (error) throw error;
       return data;
+    }
+    case "create-exam": return rpc("create_school_exam", { p_exam: payload.exam, p_questions: payload.questions });
+    case "create-form": return rpc("create_school_form", { p_form: payload.form, p_fields: payload.fields });
+    case "toggle-form":
+      return rows(supabase.from("forms").update({ active: Boolean(payload.active) }).eq("id", payload.form_id).select("id"));
+    case "create-poll": return rpc("create_school_poll", { p_poll: payload.poll, p_options: payload.options });
+    case "toggle-poll-results":
+      return rows(supabase.from("polls").update({ show_results: Boolean(payload.show_results) }).eq("id", payload.poll_id).select("id"));
+    case "create-appointment-slot": {
+      const { data, error } = await supabase.from("appointment_slots").insert({
+        staff_id: payload.staff_id, date: payload.date, start_time: payload.start_time,
+        end_time: payload.end_time, location: payload.location || null, capacity: Number(payload.capacity || 1)
+      }).select("id").single();
+      if (error) throw error;
+      return data;
+    }
+    case "create-extra-class": {
+      const { data, error } = await supabase.from("extracurricular_classes").insert(payload).select("id").single();
+      if (error) throw error;
+      return data;
+    }
+    case "create-behavior-event": {
+      const { data, error } = await supabase.from("behavior_events").insert(payload).select("id").single();
+      if (error) throw error;
+      return data;
+    }
+    case "create-behavior-category": {
+      const { data, error } = await supabase.from("behavior_categories").insert(payload).select("id").single();
+      if (error) throw error;
+      return data;
+    }
+    case "save-bank-question": return rpc("save_bank_question", { p_question: payload.question, p_options: payload.options || [] });
+    case "submit-assignment": {
+      const file = payload.file;
+      if (!file || !payload.user_id) throw new Error("INVALID_DATA");
+      if (file.size > 20 * 1024 * 1024) throw new Error("FILE_TOO_LARGE");
+      const safeName = String(file.name || "assignment").replace(/[^a-zA-Z0-9._-]+/g, "_").slice(-120) || "assignment";
+      const path = payload.user_id + "/" + payload.assignment_id + "/" + Date.now() + "-" + safeName;
+      const { error: uploadError } = await supabase.storage.from("assignment-files").upload(path, file, {
+        upsert: false, contentType: file.type || "application/octet-stream"
+      });
+      if (uploadError) throw uploadError;
+      try {
+        return await rpc("submit_assignment", { p_assignment: payload.assignment_id, p_file_path: path, p_original_name: file.name || safeName });
+      } catch (error) {
+        await supabase.storage.from("assignment-files").remove([path]).catch(() => {});
+        throw error;
+      }
+    }
+    case "review-assignment-submission":
+      return rpc("review_assignment_submission", {
+        p_submission: payload.submission_id, p_status: payload.status,
+        p_score: payload.status === "graded" ? Number(payload.score) : null,
+        p_feedback: payload.feedback || null
+      });
+    case "signed-assignment-file": {
+      const { data, error } = await supabase.storage.from("assignment-files").createSignedUrl(payload.file_path, 90);
+      if (error) throw error;
+      return data.signedUrl;
     }
     case "start-exam": return rpc("start_exam", { p_exam: payload.exam_id });
     case "save-exam-answer":
