@@ -246,11 +246,12 @@ export async function runModuleAction(action, payload = {}) {
       if (error) throw error;
       return data;
     }
-    case "create-behavior-event": {
-      const { data, error } = await supabase.from("behavior_events").insert(payload).select("id").single();
-      if (error) throw error;
-      return data;
-    }
+    case "create-behavior-event":
+      return rpc("sm_record_behavior_event", {
+        p_student: payload.student_id, p_class: payload.class_id, p_subject: payload.subject_id || null,
+        p_event_date: payload.event_date, p_category: payload.category_id, p_title: payload.title,
+        p_description: payload.description || "", p_points: Number(payload.points)
+      });
     case "create-behavior-category": {
       const { data, error } = await supabase.from("behavior_categories").insert(payload).select("id").single();
       if (error) throw error;

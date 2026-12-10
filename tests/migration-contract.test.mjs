@@ -30,3 +30,11 @@ test("school manager write guards validate class membership before legacy writes
   assert.match(sql, /grant execute .* to authenticated/is);
   assert.doesNotMatch(sql, /\b(DROP|TRUNCATE)\s+(TABLE|SCHEMA|FUNCTION|POLICY)/i);
 });
+
+test("behavior writes use a server-side class-membership guard", async () => {
+  const sql = await readFile(new URL("../supabase/migrations/20261210130000_school_manager_write_guards.sql", import.meta.url), "utf8");
+  assert.match(sql, /create or replace function public\.sm_record_behavior_event/i);
+  assert.match(sql, /STUDENT_NOT_IN_CLASS/i);
+  assert.match(sql, /behavior_categories bc/i);
+  assert.match(sql, /recorded_by\s*\)\s*values/i);
+});
