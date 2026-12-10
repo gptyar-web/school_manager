@@ -59,6 +59,7 @@ async function loadKh2Module(key, args = {}) {
 export async function loadModuleData(key, context, args = {}) {
   const source = context?.profile?.source_system || "system";
   if (key === "access-review") return { pendingRoles: await rpc("sm_list_pending_roles") };
+  if (key === "bale-link") return { ready: true };
   if (key.endsWith("-kh2")) {
     const kh2Key = key.slice(0, -4);
     const overview = await kh2Overview();

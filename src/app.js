@@ -709,7 +709,7 @@ async function handleModuleForm(event, form) {
   } else if (kind === "bale-link-account") {
     action = "link-bale-account";
     payload = { app: value("app"), code: value("code") };
-    nextModule = "school-bells"; nextArgs = {};
+    nextModule = "bale-link"; nextArgs = {};
   } else if (kind === "delay-register") {
     action = "kh2-register-delay";
     payload = { student_id: value("student_id"), date_on: value("date_on"), note: value("note"), excuse_reason: value("excuse_reason") };

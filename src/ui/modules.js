@@ -42,7 +42,8 @@ const NAV = [
   { id: "appointments", label: "ملاقات اولیا", group: "امور مدرسه", icon: "calendar", caps: ["dashboard:read"], kh2: false },
   { id: "reports", label: "گزارش‌ها", group: "مدیریت", icon: "chart", caps: ["reports:read"], kh2: false },
   { id: "reports-kh2", label: "گزارش‌های اجرایی", group: "مدیریت", icon: "chart", caps: ["reports:read"], kh2: true },
-  { id: "school-bells", label: "زنگ‌ها و پیام‌رسان‌ها", group: "مدیریت", icon: "bell", caps: ["users:manage"], kh2: true },
+  { id: "bale-link", label: "اتصال به بازوی بله", group: "حساب کاربری", icon: "link", caps: ["dashboard:read"], kh2: true },
+  { id: "school-bells", label: "مدیریت زنگ‌ها و پیام‌رسان‌ها", group: "مدیریت", icon: "bell", caps: ["users:manage"], kh2: true },
   { id: "access-review", label: "تأیید نقش‌های واردشده", group: "مدیریت", icon: "check", caps: ["users:manage"], kh2: false },
   { id: "settings", label: "تنظیمات سامانه", group: "مدیریت", icon: "settings", caps: ["users:manage"], kh2: false }
 ];
@@ -55,6 +56,7 @@ export function getVisibleModules(context) {
   return NAV.filter(item => {
     if (kh2Only && !item.kh2) return false;
     if (item.id === "access-review" && context?.profile?.role !== "manager") return false;
+    if (item.id === "bale-link") return hasCapability(context, "dashboard:read", { sourceSystem: "system" }) || hasCapability(context, "dashboard:read", { sourceSystem: "kh2" });
     if (item.id === "school-bells") {
       return hasCapability(context, "users:manage", { sourceSystem: "system" }) ||
         hasCapability(context, "users:manage", { sourceSystem: "kh2" });
@@ -505,15 +507,19 @@ function renderSettings(data) {
 }
 
 function renderBells(data) {
-  const linkForm = '<section class="module-card"><h2>اتصال حساب به بازوی بله</h2><p class="module-description">از داخل گفت‌وگوی خصوصی با بازوی بله، گزینه «اتصال حساب مدرسه» را انتخاب کنید و کد یک‌بارمصرف ۲۴ رقمی را اینجا وارد کنید. رمز عبور مدرسه را در پیام‌رسان ارسال نکنید.</p>' +
+  return page("مدیریت زنگ‌ها و پیام‌رسان‌ها", "وضعیت انتقال پنل مدیریتی School Bells",
+    '<div class="notice warning">پنل مدیریت صف ارسال، برنامه زنگ‌ها، مقصدها و تنظیمات اتصال هنوز از نشست مدیریتی قدیمی استفاده می‌کند و در این نسخه به‌صورت عملیاتی باز نشده است.</div>' +
+    '<section class="module-card"><h2>مرزهای امنیتی</h2><ul class="module-list"><li>مدیریت توکن بله/ایتا از مرورگر انجام نمی‌شود.</li><li>ارسال پیام و تغییر وضعیت صف از این صفحه فعال نیست.</li><li>اتصال شخصی کاربران از بخش «اتصال به بازوی بله» انجام می‌شود.</li></ul></section>'
+  );
+}
+function renderBaleLink() {
+  const linkForm = '<section class="module-card"><h2>اتصال حساب مدرسه به بازوی بله</h2><p class="module-description">در گفت‌وگوی خصوصی با بازوی بله، گزینه «اتصال حساب مدرسه» را انتخاب کنید. کد یک‌بارمصرف ۲۴ رقمی را در این فرم وارد کنید. رمز عبور مدرسه را در پیام‌رسان ارسال نکنید.</p>' +
     '<form data-module-form="bale-link-account" class="module-form"><div class="module-form-grid">' +
     select("app", ["system", "kh2"], x => x === "system" ? "سامانه آموزشی" : "سامانه اجرایی") +
     field("code", "کد یک‌بارمصرف", "text", true, 'dir="ltr" minlength="24" maxlength="24" pattern="[a-fA-F0-9]{24}" autocomplete="one-time-code"') +
     '</div><button class="primary-button compact" type="submit">تأیید اتصال حساب</button></form></section>';
-  return page("زنگ‌ها و پیام‌رسان‌ها", "اتصال حساب آموزشی و اجرایی به بازوی بله",
-    linkForm +
-    '<div class="notice warning">پنل مدیریت صف ارسال و تنظیمات پیام‌رسان هنوز از نشست مدیریتی قدیمی استفاده می‌کند و در این نسخه به‌صورت عملیاتی باز نشده است.</div>' +
-    '<section class="module-card"><h2>مرزهای امنیتی</h2><ul class="module-list"><li>کد اتصال یک‌بارمصرف است و پس از مصرف حذف می‌شود.</li><li>توکن نشست فقط در Edge Function رمزگذاری و ذخیره می‌شود؛ در پایگاه داده مرورگر قرار نمی‌گیرد.</li><li>دسترسی حساس بازو به نشست معتبر کوتاه‌مدت محدود است.</li><li>ارسال پیام، مدیریت صف و تغییر توکن از این صفحه انجام نمی‌شود.</li></ul></section>'
+  return page("اتصال به بازوی بله", "اتصال امن حساب فعلی بدون ارسال رمز عبور",
+    linkForm + '<section class="module-card"><h2>حفاظت از نشست</h2><ul class="module-list"><li>کد یک‌بارمصرف پس از استفاده حذف می‌شود.</li><li>توکن نشست فقط در Edge Function رمزگذاری و ذخیره می‌شود؛ در پایگاه داده مرورگر قرار نمی‌گیرد.</li><li>دسترسی حساس بازو به نشست معتبر کوتاه‌مدت محدود است.</li><li>این اتصال فقط روی مبدأ مجاز GitHub Pages فعال است.</li></ul></section>'
   );
 }
 
@@ -732,6 +738,7 @@ export function renderModule(key, data, context) {
   if (key === "search") return renderSearch(data);
   if (key === "student-profile-kh2") return renderKh2StudentProfile(data);
   if (key === "student-profile") return renderStudentProfile(data);
+  if (key === "bale-link") return renderBaleLink();
   if (key === "school-bells") return renderBells(data);
   if (key === "access-review") return renderAccessReview(data);
   if (key === "settings") return renderSettings(data);
