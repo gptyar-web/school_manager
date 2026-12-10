@@ -84,17 +84,40 @@ export async function getMyContext(user) {
       legacy_mode: true
     };
   }
+  const roles = [{
+    role_key: profile.role,
+    scope_type: "school",
+    scope_id: null,
+    source_system: "system",
+    capabilities: fallbackCapabilities(profile.role)
+  }];
+  try {
+    const { data: legacy, error: legacyError } = await supabase.rpc("kh2_overview");
+    const me = !legacyError ? legacy?.me : null;
+    const roleMap = { admin: "kh2_admin", deputy: "deputy", teacher: "teacher", student: "student", gate: "gate_representative" };
+    const kh2Role = roleMap[me?.role];
+    const gateDisabled = me?.role === "gate" && Boolean(me?.gate_revoked_at);
+    if (me && kh2Role && !gateDisabled) {
+      const limitedCapabilities = {
+        kh2_admin: ["delays:manage", "delays:read:own", "appeals:review:limited", "ledger:manage"],
+        deputy: ["delays:manage"],
+        teacher: ["ledger:manage"],
+        student: ["delays:read:own", "appeals:create"],
+        gate_representative: ["delays:create:others", "delays:read:own", "appeals:review:limited"]
+      };
+      roles.push({
+        role_key: kh2Role, scope_type: "school", scope_id: null,
+        source_system: "kh2", capabilities: limitedCapabilities[kh2Role] || []
+      });
+    }
+  } catch {
+    // No linked KH2 identity is normal for System-only accounts.
+  }
   return {
     user_id: user.id,
     display_name: profile.full_name,
     profile: { ...profile, source_system: "system" },
-    roles: [{
-      role_key: profile.role,
-      scope_type: "school",
-      scope_id: null,
-      source_system: "system",
-      capabilities: fallbackCapabilities(profile.role)
-    }],
+    roles,
     pending_roles: [],
     access_state: "active",
     legacy_mode: true,
