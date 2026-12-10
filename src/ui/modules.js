@@ -334,7 +334,7 @@ function renderFormFill(data) {
       const title = typeof option === "string" ? option : option.label || option.value;
       return '<label class="choice-line"><input type="checkbox" name="' + name + '" value="' + e(value) + '"><span>' + e(title) + '</span></label>';
     }).join("") + '</fieldset>';
-    if (type === "boolean") return '<label class="choice-line"><input name="' + name + '" type="checkbox" value="true" ' + required + '><span>' + label + '</span></label>';
+    if (type === "boolean") return '<label class="module-field"><span>' + label + '</span><select name="' + name + '" ' + required + '><option value="">انتخاب کنید</option><option value="true">بله</option><option value="false">خیر</option></select></label>';
     const inputType = ["number", "date", "time", "email"].includes(type) ? type : "text";
     return '<label class="module-field"><span>' + label + '</span><input name="' + name + '" type="' + inputType + '" ' + required + ' placeholder="' + e(item.placeholder || "") + '"></label>';
   }).join("");
