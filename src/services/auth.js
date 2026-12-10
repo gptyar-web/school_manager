@@ -43,10 +43,25 @@ export async function getMyContext(user) {
     try {
       const { data: legacy, error: legacyError } = await supabase.rpc("kh2_overview");
       const me = !legacyError ? legacy?.me : null;
-      const roleMap = { admin: "kh2_admin", deputy: "deputy", teacher: "teacher", student: "student", gate: "gate_representative" };
+      const roleMap = { deputy: "deputy", teacher: "teacher", student: "student", gate: "gate_representative" };
       const roleKey = roleMap[me?.role];
       const capabilities = roleKey === "teacher" ? ["dashboard:read", "ledger:manage"] : fallbackCapabilities(roleKey);
       const gateDisabled = me?.role === "gate" && Boolean(me?.gate_revoked_at);
+      if (me?.role === "admin") {
+        return {
+          user_id: user.id,
+          display_name: me.full_name,
+          profile: { ...me, source_system: "kh2", active: true },
+          roles: [],
+          pending_roles: [{
+            role_key: "manager", source_system: "kh2",
+            reason: "نقش مدیر اجرایی KH2 باید پیش از اعطای دسترسی مدیر کل، صریحاً تأیید شود."
+          }],
+          access_state: "pending_review",
+          legacy_mode: true,
+          migration_required: true
+        };
+      }
       if (me && roleKey && !gateDisabled) {
         return {
           user_id: user.id,
@@ -91,12 +106,14 @@ export async function getMyContext(user) {
     source_system: "system",
     capabilities: fallbackCapabilities(profile.role)
   }];
+  const pendingRoles = [];
   try {
     const { data: legacy, error: legacyError } = await supabase.rpc("kh2_overview");
     const me = !legacyError ? legacy?.me : null;
-    const roleMap = { admin: "kh2_admin", deputy: "deputy", teacher: "teacher", student: "student", gate: "gate_representative" };
+    const roleMap = { deputy: "deputy", teacher: "teacher", student: "student", gate: "gate_representative" };
     const kh2Role = roleMap[me?.role];
     const gateDisabled = me?.role === "gate" && Boolean(me?.gate_revoked_at);
+    if (me?.role === "admin" && profile.role !== "manager") pendingRoles.push({ role_key: "manager", source_system: "kh2", reason: "نیازمند تأیید صریح مدیر کل" });
     if (me && kh2Role && !gateDisabled) {
       const limitedCapabilities = {
         kh2_admin: ["delays:manage", "delays:read:own", "appeals:review:limited", "ledger:manage"],
@@ -118,7 +135,7 @@ export async function getMyContext(user) {
     display_name: profile.full_name,
     profile: { ...profile, source_system: "system" },
     roles,
-    pending_roles: [],
+    pending_roles: pendingRoles,
     access_state: "active",
     legacy_mode: true,
     migration_required: true
