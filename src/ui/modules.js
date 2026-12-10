@@ -4,7 +4,7 @@ import { escapeHtml, formatDate, formatDateTime, formatNumber } from "../utils/f
 const e = escapeHtml;
 const ROLE_LABELS = { admin: "مدیر اجرایی", deputy: "معاون", teacher: "دبیر", student: "دانش‌آموز", gate: "نماینده درب", manager: "مدیر کل" };
 const TITLES = {
-  dashboard: "داشبورد", students: "دانش‌آموزان", teachers: "دبیران", staff: "کارکنان اجرایی", classes: "کلاس‌ها",
+  dashboard: "داشبورد", students: "دانش‌آموزان", teachers: "دبیران", staff: "کارکنان اجرایی", classes: "کلاس‌ها", behavior: "رفتار و انضباط", "question-bank": "بانک سؤال",
   grades: "نمرات و کارنامه", attendance: "حضور و غیاب", delays: "تأخیرهای ورود", appeals: "اعتراض‌ها",
   assignments: "تکالیف", exams: "آزمون‌ها", "exam-session": "شرکت در آزمون", timetable: "برنامه هفتگی",
   calendar: "تقویم مدرسه", forms: "فرم‌ها", "form-fill": "تکمیل فرم", polls: "نظرسنجی‌ها",
@@ -21,8 +21,10 @@ const NAV = [
   { id: "classes", label: "کلاس‌ها و پایه‌ها", group: "آموزشی", icon: "school", caps: ["classes:read", "class:read"], kh2: false },
   { id: "grades", label: "نمرات و کارنامه", group: "آموزشی", icon: "check", caps: ["grades:write", "grades:read:self"], kh2: true },
   { id: "attendance", label: "حضور و غیاب", group: "آموزشی", icon: "calendar", caps: ["attendance:write", "attendance:manage", "attendance:read:self"], kh2: true },
+  { id: "behavior", label: "رفتار و انضباط", group: "آموزشی", icon: "check", caps: ["students:read:assigned", "profile:read:self", "users:manage"], kh2: false },
   { id: "assignments", label: "تکالیف", group: "آموزشی", icon: "book", caps: ["assignments:manage", "assignments:submit"], kh2: false },
   { id: "exams", label: "آزمون‌ها", group: "آموزشی", icon: "check", caps: ["exams:manage", "exams:take"], kh2: false },
+  { id: "question-bank", label: "بانک سؤال", group: "آموزشی", icon: "book", caps: ["exams:manage"], kh2: false },
   { id: "timetable", label: "برنامه هفتگی", group: "آموزشی", icon: "calendar", caps: ["classes:read", "class:read", "ledger:manage"], kh2: false },
   { id: "delays", label: "تأخیرهای ورود", group: "اجرایی", icon: "clock", caps: ["delays:manage", "delays:read:own", "delays:create:others", "appeals:review:limited", "appeals:create"], kh2: true },
   { id: "appeals", label: "اعتراض‌های تأخیر", group: "اجرایی", icon: "message", caps: ["delays:manage", "delays:read:own", "appeals:review:limited", "appeals:create"], kh2: true },
@@ -204,19 +206,37 @@ function renderAttendance(data, context) {
 }
 
 function renderExams(data, context) {
-  const core = data?.bootstrap || {}, classes = classMap(core), subjects = subjectMap(core), student = context?.profile?.role === "student";
-  return page("آزمون‌ها", "آزمون‌های منتشرشده و آزمون‌های قابل مدیریت",
-    table(["عنوان", "کلاس", "درس", "شروع", "پایان", "مدت", "وضعیت", "عملیات"], safeList(data?.rows).map(x => [
+  const core = data?.bootstrap || {}, classes = classMap(core), subjects = subjectMap(core), people = profileMap(core);
+  const student = context?.profile?.role === "student";
+  const questionBank = safeList(data?.questionBank);
+  const canCreate = hasCapability(context, "exams:manage");
+  const teacherField = hasCapability(context, "users:manage")
+    ? select("teacher_id", safeList(core.profiles).filter(p => p.role === "teacher"), p => p.full_name)
+    : '<input type="hidden" name="teacher_id" value="' + e(context?.user_id || "") + '">';
+  const createForm = canCreate ? card("طراحی آزمون", '<form data-module-form="exam-create" class="module-form">' +
+    '<div class="module-form-grid">' + field("title", "عنوان آزمون") + select("class_id", core.classes, x => x.title) +
+    select("subject_id", core.subjects, x => x.title) + teacherField +
+    field("start_at", "شروع", "datetime-local") + field("end_at", "پایان", "datetime-local") +
+    field("duration_minutes", "مدت (دقیقه)", "number", true, 'min="1" max="360" value="60"') +
+    '</div>' + textarea("description", "توضیح", false) +
+    '<div class="module-form-grid"><label class="choice-line"><input type="checkbox" name="published" checked><span>انتشار پس از ساخت</span></label><label class="choice-line"><input type="checkbox" name="show_result_after_submit" checked><span>نمایش نتیجه پس از تصحیح</span></label></div>' +
+    '<h3>انتخاب سؤال و بارم</h3><div class="question-picker">' + questionBank.map(q =>
+      '<label class="exam-question-row"><input type="checkbox" name="question_ids" value="' + e(q.id) + '"><span>' + e(q.question_text) + '<small>' + e(subjects.get(q.subject_id)?.title || "درس") + ' · ' + e(q.question_type) + '</small></span><input aria-label="بارم" type="number" name="score_' + e(q.id) + '" min="0.01" step="0.01" value="' + e(q.default_score) + '"></label>'
+    ).join("") + '</div><button class="primary-button compact" type="submit">ساخت آزمون</button></form>') : "";
+  return page("آزمون‌ها", "آزمون‌های منتشرشده، ساخت آزمون و ورود به جلسه",
+    createForm + table(["عنوان", "کلاس", "درس", "دبیر", "شروع", "پایان", "مدت", "وضعیت", "عملیات"], safeList(data?.rows).map(x => [
       e(x.title), e(classes.get(x.class_id)?.title || "—"), e(subjects.get(x.subject_id)?.title || "—"),
-      displayTime(x.start_at), displayTime(x.end_at), formatNumber(x.duration_minutes) + " دقیقه", x.published ? "منتشرشده" : "پیش‌نویس",
+      e(people.get(x.teacher_id)?.full_name || "—"), displayTime(x.start_at), displayTime(x.end_at),
+      formatNumber(x.duration_minutes) + " دقیقه", x.published ? "منتشرشده" : "پیش‌نویس",
       student && x.published ? '<button class="small-button" data-action="start-exam" data-id="' + e(x.id) + '">شروع آزمون</button>' :
-        hasCapability(context, "exams:manage") ? '<button class="small-button" data-action="toggle-exam" data-id="' + e(x.id) + '" data-published="' + String(!x.published) + '">' + (x.published ? "لغو انتشار" : "انتشار") + '</button>' : "—"
+        canCreate ? '<button class="small-button" data-action="toggle-exam" data-id="' + e(x.id) + '" data-published="' + String(!x.published) + '">' + (x.published ? "لغو انتشار" : "انتشار") + '</button>' : "—"
     ]))
   );
 }
 
 function renderAssignments(data, context) {
   const core = data?.bootstrap || {}, classes = classMap(core), subjects = subjectMap(core), people = profileMap(core);
+  const submissions = safeList(data?.submissions), student = context?.profile?.role === "student";
   const canWrite = hasCapability(context, "assignments:manage");
   const teacherField = hasCapability(context, "users:manage")
     ? select("teacher_id", safeList(core.profiles).filter(p => p.role === "teacher"), p => p.full_name)
@@ -225,11 +245,27 @@ function renderAssignments(data, context) {
     field("title", "عنوان تکلیف") + select("class_id", core.classes, x => x.title) + select("subject_id", core.subjects, x => x.title) +
     teacherField + field("due_at", "مهلت تحویل", "datetime-local") + '</div>' + textarea("description", "توضیحات", false) +
     '<button class="primary-button compact" type="submit">ثبت تکلیف</button></form>') : "";
-  return page("تکالیف", "تکالیف بر اساس کلاس و درس و با محدودیت‌های RLS نمایش داده می‌شوند.",
-    form + table(["عنوان", "کلاس", "درس", "دبیر", "مهلت", "توضیح"], safeList(data?.rows).map(x => [
-      e(x.title), e(classes.get(x.class_id)?.title || "—"), e(subjects.get(x.subject_id)?.title || "—"),
-      e(people.get(x.teacher_id)?.full_name || "—"), displayTime(x.due_at), e(x.description || "—")
-    ]))
+  const assignmentRows = safeList(data?.rows).map(x => {
+    const own = submissions.find(s => s.assignment_id === x.id && s.student_id === context?.user_id);
+    const submissionCell = student
+      ? '<div class="submission-state">' + e(own?.status || "ثبت نشده") + (own?.score != null ? ' · نمره ' + formatNumber(own.score) : "") + '</div>' +
+        (own?.status === "graded" ? "" : '<form data-module-form="assignment-submit" data-assignment-id="' + e(x.id) + '" class="inline-book-form"><input type="file" name="file" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png" required><button class="small-button" type="submit">ارسال فایل</button></form>')
+      : formatNumber(submissions.filter(s => s.assignment_id === x.id).length) + " ارسال";
+    return [e(x.title), e(classes.get(x.class_id)?.title || "—"), e(subjects.get(x.subject_id)?.title || "—"),
+      e(people.get(x.teacher_id)?.full_name || "—"), displayTime(x.due_at), e(x.description || "—"), submissionCell];
+  });
+  const submissionTable = !student && canWrite ? card("ارسال‌های دانش‌آموزان", table(["دانش‌آموز", "تکلیف", "فایل", "ارسال", "وضعیت", "نمره و بازخورد"], submissions.map(s => {
+    const assignment = safeList(data?.rows).find(a => a.id === s.assignment_id);
+    return [e(people.get(s.student_id)?.full_name || s.student_id), e(assignment?.title || "—"),
+      '<button class="small-button" data-action="download-assignment" data-path="' + e(s.file_path) + '">دریافت فایل</button>',
+      displayTime(s.submitted_at), e(s.status), '<form data-module-form="review-submission" data-submission-id="' + e(s.id) + '" class="inline-review-form">' +
+      '<select name="status"><option value="graded">نمره‌دهی</option><option value="needs_revision">نیازمند اصلاح</option></select>' +
+      '<input name="score" type="number" min="0" max="20" step="0.25" placeholder="نمره">' +
+      '<input name="feedback" placeholder="بازخورد">' +
+      '<button class="small-button" type="submit">ثبت</button></form>'];
+  }))) : "";
+  return page("تکالیف", "ثبت تکلیف، ارسال فایل دانش‌آموز و بازبینی دبیر",
+    form + table(["عنوان", "کلاس", "درس", "دبیر", "مهلت", "توضیح", "ارسال"], assignmentRows) + submissionTable
   );
 }
 
@@ -257,13 +293,31 @@ function renderCalendar(data, context) {
   );
 }
 
-function renderForms(data) {
-  const fields = safeList(data?.fields);
-  return page("فرم‌ها", "فرم‌های قابل دسترسی برای حساب فعلی",
-    table(["عنوان", "توضیح", "مهلت", "وضعیت", "فیلدها", "عملیات"], safeList(data?.forms).map(f => [
+function formFieldRow() {
+  return '<div class="builder-row"><input name="field_label" placeholder="عنوان فیلد" required>' +
+    select("field_type", ["short_text", "long_text", "number", "date", "time", "single_choice", "multiple_choice", "boolean"], x => ({
+      short_text: "متن کوتاه", long_text: "متن بلند", number: "عدد", date: "تاریخ", time: "ساعت",
+      single_choice: "انتخاب تکی", multiple_choice: "انتخاب چندگانه", boolean: "بله / خیر"
+    })[x]) +
+    '<input name="field_placeholder" placeholder="راهنمای ورودی (اختیاری)"><label class="choice-line"><input name="field_required" type="checkbox"><span>اجباری</span></label>' +
+    '<textarea name="field_options" placeholder="گزینه‌ها؛ هر گزینه در یک خط (برای انتخابی‌ها)"></textarea>' +
+    '<button type="button" class="small-button secondary" data-action="remove-form-field">حذف فیلد</button></div>';
+}
+function renderForms(data, context) {
+  const fields = safeList(data?.fields), canCreate = hasCapability(context, "users:manage");
+  const builder = canCreate ? card("ساخت فرم جدید", '<form data-module-form="create-form" class="module-form">' +
+    '<div class="module-form-grid">' + field("title", "عنوان فرم") + field("opens_at", "شروع", "datetime-local") +
+    field("closes_at", "پایان", "datetime-local") + '<label class="choice-line"><input name="active" type="checkbox" checked><span>فعال</span></label>' +
+    '<label class="choice-line"><input name="allow_multiple" type="checkbox"><span>امکان چند پاسخ</span></label></div>' +
+    textarea("description", "توضیحات", false) + '<h3>فیلدهای فرم</h3><div id="form-field-list">' + formFieldRow() + '</div>' +
+    '<button type="button" class="small-button secondary" data-action="add-form-field">افزودن فیلد</button>' +
+    '<button class="primary-button compact" type="submit">ساخت فرم</button></form>') : "";
+  return page("فرم‌ها", "ساخت فرم، تکمیل پاسخ و کنترل وضعیت",
+    builder + table(["عنوان", "توضیح", "مهلت", "وضعیت", "فیلدها", "عملیات"], safeList(data?.forms).map(f => [
       e(f.title), e(f.description || "—"), displayTime(f.closes_at), f.active ? "فعال" : "غیرفعال",
       formatNumber(fields.filter(x => x.form_id === f.id).length),
-      f.active ? '<button class="small-button" data-action="fill-form" data-id="' + e(f.id) + '">تکمیل فرم</button>' : "—"
+      (canCreate ? '<button class="small-button secondary" data-action="toggle-form" data-id="' + e(f.id) + '" data-active="' + String(!f.active) + '">' + (f.active ? "غیرفعال‌سازی" : "فعال‌سازی") + '</button> ' : "") +
+      (f.active ? '<button class="small-button" data-action="fill-form" data-id="' + e(f.id) + '">تکمیل فرم</button>' : "—")
     ]))
   );
 }
@@ -289,15 +343,23 @@ function renderFormFill(data) {
   );
 }
 
-function renderPolls(data) {
-  const options = safeList(data?.options);
+function renderPolls(data, context) {
+  const options = safeList(data?.options), canCreate = hasCapability(context, "users:manage");
+  const builder = canCreate ? card("نظرسنجی جدید", '<form data-module-form="create-poll" class="module-form"><div class="module-form-grid">' +
+    field("title", "عنوان") + field("starts_at", "شروع", "datetime-local") + field("ends_at", "پایان", "datetime-local") +
+    '<label class="choice-line"><input name="anonymous" type="checkbox" checked><span>رأی ناشناس</span></label>' +
+    '<label class="choice-line"><input name="show_results" type="checkbox"><span>نمایش نتایج به شرکت‌کنندگان</span></label></div>' +
+    textarea("description", "توضیح", false) + textarea("options", "گزینه‌ها (هر گزینه در یک خط)", true, 'minlength="3"') +
+    '<button class="primary-button compact" type="submit">ساخت نظرسنجی</button></form>') : "";
   const content = safeList(data?.polls).map(p => {
     const choices = options.filter(x => x.poll_id === p.id);
     return card(p.title, '<p class="module-description">' + e(p.description || "") + '</p><p class="module-meta">پایان: ' + displayTime(p.ends_at) + ' · ' + (p.anonymous ? "ناشناس" : "غیرناشناس") + '</p>' +
       '<form data-module-form="poll-vote" data-poll-id="' + e(p.id) + '" class="module-form">' + select("option_id", choices, x => x.option_text) +
-      '<button class="small-button" type="submit">ثبت رأی</button></form><button type="button" class="text-button" data-action="poll-results" data-id="' + e(p.id) + '">مشاهده نتایج</button>');
+      '<button class="small-button" type="submit">ثبت رأی</button></form>' +
+      (canCreate ? '<button type="button" class="small-button secondary" data-action="toggle-poll-results" data-id="' + e(p.id) + '" data-show="' + String(!p.show_results) + '">' + (p.show_results ? "پنهان‌کردن نتایج" : "نمایش نتایج") + '</button> ' : "") +
+      '<button type="button" class="text-button" data-action="poll-results" data-id="' + e(p.id) + '">مشاهده نتایج</button>');
   }).join("");
-  return page("نظرسنجی‌ها", "نظرسنجی‌های فعال و قابل مشاهده", content || empty("نظرسنجی قابل مشاهده‌ای وجود ندارد."));
+  return page("نظرسنجی‌ها", "ساخت نظرسنجی، ثبت رأی و مشاهده نتایج", builder + (content || empty("نظرسنجی قابل مشاهده‌ای وجود ندارد.")));
 }
 function renderPollResults(data) {
   const result = data?.result || {};
@@ -309,31 +371,52 @@ function renderPollResults(data) {
 
 function renderExtracurricular(data, context) {
   const people = profileMap(data?.bootstrap), student = context?.profile?.role === "student";
-  return page("فوق‌برنامه", "کلاس‌ها، ظرفیت و بازه ثبت‌نام",
-    table(["عنوان", "دسته", "مسئول", "زمان", "ظرفیت", "ثبت‌نام"], safeList(data?.classes).map(item => [
-      e(item.title), e(item.category), e(people.get(item.teacher_id)?.full_name || "—"), displayTime(item.starts_at),
-      formatNumber(data.counts?.[item.id] || 0) + " / " + formatNumber(item.capacity),
-      student && item.active ? '<button class="small-button" data-action="register-extra" data-id="' + e(item.id) + '">درخواست ثبت‌نام</button>' : "—"
-    ]))
+  const canManage = hasCapability(context, "users:manage") || context?.profile?.role === "teacher";
+  const teacherField = hasCapability(context, "users:manage")
+    ? select("teacher_id", safeList(data?.bootstrap?.profiles).filter(p => p.role === "teacher"), p => p.full_name)
+    : '<input type="hidden" name="teacher_id" value="' + e(context?.user_id || "") + '">';
+  const builder = canManage ? card("کلاس فوق‌برنامه جدید", '<form data-module-form="create-extra-class" class="module-form"><div class="module-form-grid">' +
+    field("title", "عنوان") + field("category", "دسته") + teacherField + field("capacity", "ظرفیت", "number", true, 'min="1" max="500" value="20"') +
+    field("location", "محل", "text", false) + field("starts_at", "شروع کلاس", "datetime-local") + field("ends_at", "پایان کلاس", "datetime-local") +
+    field("registration_start", "شروع ثبت‌نام", "datetime-local") + field("registration_end", "پایان ثبت‌نام", "datetime-local") +
+    '<label class="choice-line"><input name="active" type="checkbox" checked><span>فعال</span></label></div>' +
+    textarea("description", "توضیح", false) + '<button class="primary-button compact" type="submit">ثبت کلاس</button></form>') : "";
+  const classes = safeList(data?.classes);
+  const classTable = table(["عنوان", "دسته", "مسئول", "زمان", "ظرفیت", "ثبت‌نام"], classes.map(item => [
+    e(item.title), e(item.category), e(people.get(item.teacher_id)?.full_name || "—"), displayTime(item.starts_at),
+    formatNumber(data.counts?.[item.id] || 0) + " / " + formatNumber(item.capacity),
+    student && item.active ? '<button class="small-button" data-action="register-extra" data-id="' + e(item.id) + '">درخواست ثبت‌نام</button>' : "—"
+  ]));
+  const enrollments = safeList(data?.enrollments).map(x => [
+    e(people.get(x.student_id)?.full_name || x.student_id), e(classes.find(c => c.id === x.class_id)?.title || "—"), e(x.status), displayTime(x.registered_at)
+  ]);
+  return page("فوق‌برنامه", "مدیریت کلاس‌ها، ظرفیت و درخواست‌های ثبت‌نام",
+    builder + card("کلاس‌ها", classTable) + (canManage ? card("ثبت‌نام‌ها", table(["دانش‌آموز", "کلاس", "وضعیت", "تاریخ"], enrollments)) : "")
   );
 }
 
 function renderAppointments(data, context) {
   const student = context?.profile?.role === "student", slots = safeList(data?.slots), appointments = safeList(data?.appointments);
   const slotMap = new Map(slots.map(x => [x.id, x]));
+  const canManage = hasCapability(context, "users:manage") || context?.profile?.role === "teacher";
+  const staffField = hasCapability(context, "users:manage")
+    ? select("staff_id", safeList(data?.bootstrap?.profiles).filter(p => p.role === "teacher" || p.role === "manager"), p => p.full_name)
+    : '<input type="hidden" name="staff_id" value="' + e(context?.user_id || "") + '">';
+  const slotBuilder = canManage ? card("ایجاد زمان ملاقات", '<form data-module-form="appointment-slot" class="module-form"><div class="module-form-grid">' +
+    staffField + field("date", "تاریخ", "date") + field("start_time", "شروع", "time") + field("end_time", "پایان", "time") +
+    field("capacity", "ظرفیت", "number", true, 'min="1" max="50" value="1"') + field("location", "محل", "text", false) +
+    '</div><button class="primary-button compact" type="submit">ثبت زمان</button></form>') : "";
   const slotRows = slots.filter(x => x.active && x.date >= new Date().toISOString().slice(0, 10)).map(x => [
     displayDate(x.date), e(x.start_time + " تا " + x.end_time), e(x.location || "—"), formatNumber(x.capacity),
     student ? '<form data-module-form="appointment-book" data-slot-id="' + e(x.id) + '" class="inline-book-form"><input name="subject" required placeholder="موضوع ملاقات"><input name="description" placeholder="توضیح کوتاه"><button class="small-button" type="submit">درخواست</button></form>' : "—"
   ]);
   const appointmentRows = appointments.map(a => {
     const slot = slotMap.get(a.slot_id) || {};
-    const action = (hasCapability(context, "users:manage") || hasCapability(context, "appointments:manage") || context?.profile?.role === "teacher")
-      ? '<button class="small-button" data-action="appointment-status" data-id="' + e(a.id) + '" data-status="approved">تأیید</button> <button class="small-button secondary" data-action="appointment-status" data-id="' + e(a.id) + '" data-status="rejected">رد</button>'
-      : "—";
+    const action = canManage ? '<button class="small-button" data-action="appointment-status" data-id="' + e(a.id) + '" data-status="approved">تأیید</button> <button class="small-button secondary" data-action="appointment-status" data-id="' + e(a.id) + '" data-status="rejected">رد</button>' : "—";
     return [e(a.subject), e((slot.date || "—") + " " + (slot.start_time || "")), e(a.status), action];
   });
   return page("ملاقات اولیا", "رزرو زمان ملاقات و پیگیری درخواست‌ها",
-    card("زمان‌های قابل رزرو", table(["تاریخ", "ساعت", "محل", "ظرفیت", "درخواست"], slotRows)) +
+    slotBuilder + card("زمان‌های قابل رزرو", table(["تاریخ", "ساعت", "محل", "ظرفیت", "درخواست"], slotRows)) +
     card("درخواست‌های ثبت‌شده", table(["موضوع", "زمان", "وضعیت", "عملیات"], appointmentRows))
   );
 }
@@ -457,10 +540,58 @@ function renderStudentProfile(data) {
   return page("پرونده دانش‌آموز", profile.full_name || "پرونده",
     '<div class="stats-grid"><article class="stat-card"><div class="stat-top">غیبت و موارد ثبت‌شده</div><div class="stat-value">' + formatNumber(p.attendance_summary?.total) + '</div></article>' +
     '<article class="stat-card"><div class="stat-top">غیبت غیرموجه</div><div class="stat-value">' + formatNumber(p.attendance_summary?.unexcused) + '</div></article>' +
-    '<article class="stat-card"><div class="stat-top">تأخیر در جلسه</div><div class="stat-value">' + formatNumber(p.attendance_summary?.late) + '</div></article></div>' +
+    '<article class="stat-card"><div class="stat-top">تأخیر در جلسه</div><div class="stat-value">' + formatNumber(p.attendance_summary?.late) + '</div></article>' +
+    '<article class="stat-card"><div class="stat-top">رفتار مثبت</div><div class="stat-value">' + formatNumber(p.behavior_summary?.positive) + '</div></article>' +
+    '<article class="stat-card"><div class="stat-top">رفتار منفی</div><div class="stat-value">' + formatNumber(p.behavior_summary?.negative) + '</div></article></div>' +
     card("مشخصات و کلاس‌ها", table(["عنوان", "سال تحصیلی"], safeList(p.classes).map(x => [e(x.title), e(x.academic_year)]))) +
     card("نمرات", table(["نوبت", "درس", "تکوینی", "پایانی", "نهایی"], safeList(p.scores).map(x => [e(x.period), e(subjects.get(x.subject_id) || x.subject_id), formatNumber(x.continuous_score), formatNumber(x.final_score), formatNumber(x.lesson_score)]))) +
-    card("حضور و غیاب آموزشی", table(["تاریخ", "وضعیت", "دقیقه", "توضیح"], safeList(p.attendance).slice(0, 50).map(x => [displayDate(x.attendance_date), e(x.status), formatNumber(x.delay_minutes), e(x.note || "—")])))
+    card("حضور و غیاب آموزشی", table(["تاریخ", "وضعیت", "دقیقه", "توضیح"], safeList(p.attendance).slice(0, 50).map(x => [displayDate(x.attendance_date), e(x.status), formatNumber(x.delay_minutes), e(x.note || "—")]))) +
+    card("تکالیف و ارزیابی", table(["تکلیف", "نمره", "منبع", "آخرین تغییر"], safeList(p.homework).map(x => [e(x.title), formatNumber(x.score), e(x.source), displayTime(x.updated_at)]))) +
+    card("آزمون‌ها", table(["آزمون", "وضعیت", "شروع", "ارسال", "نمره"], safeList(p.exams).map(x => [e(x.title), e(x.status), displayTime(x.started_at), displayTime(x.submitted_at), formatNumber(x.total_score)]))) +
+    card("رفتار و انضباط", table(["تاریخ", "عنوان", "نوع", "امتیاز", "توضیح"], safeList(p.behavior).map(x => [displayDate(x.event_date), e(x.title), e(x.event_type), formatNumber(x.points), e(x.description || "—")]))) +
+    card("اعتراض‌های نمره", table(["تاریخ", "بخش", "وضعیت", "دلیل", "پاسخ دبیر"], safeList(p.objections).map(x => [displayTime(x.created_at), e(x.component), e(x.status), e(x.reason), e(x.teacher_response || "—")]))) +
+    card("فوق‌برنامه", table(["کلاس", "وضعیت", "ثبت‌نام"], safeList(p.extracurricular).map(x => [e(x.title), e(x.status), displayTime(x.registered_at)]))) +
+    card("فرم‌های ارسال‌شده", table(["فرم", "تاریخ"], safeList(p.forms).map(x => [e(x.title), displayTime(x.submitted_at)])))
+  );
+}
+
+function renderBehavior(data, context) {
+  const core = data?.bootstrap || {}, people = profileMap(core), classes = classMap(core), subjects = subjectMap(core);
+  const categories = safeList(data?.categories).filter(x => x.active);
+  const canWrite = hasCapability(context, "students:read:assigned") || hasCapability(context, "users:manage");
+  const categoryOptions = categories.map(x => ({ id: x.id, title: x.title }));
+  const form = canWrite ? card("ثبت رویداد رفتاری", '<form data-module-form="behavior-event" class="module-form"><div class="module-form-grid">' +
+    select("class_id", core.classes, x => x.title) + select("student_id", safeList(core.profiles).filter(p => p.role === "student"), p => p.full_name) +
+    select("subject_id", core.subjects, x => x.title, "", false) + select("category_id", categoryOptions, x => x.title) +
+    field("event_date", "تاریخ", "date") + field("title", "عنوان رویداد") + field("points", "امتیاز", "number", true, 'step="1"') +
+    '</div>' + textarea("description", "توضیح", false) + '<button class="primary-button compact" type="submit">ثبت رویداد</button></form>') : "";
+  const categoryForm = hasCapability(context, "users:manage") ? card("دسته رفتاری جدید", '<form data-module-form="behavior-category" class="module-form"><div class="module-form-grid">' +
+    field("title", "عنوان دسته") + select("event_type", ["positive", "negative", "neutral"], x => ({positive:"مثبت",negative:"منفی",neutral:"خنثی"})[x]) +
+    field("default_points", "امتیاز پیش‌فرض", "number", true, 'step="1" value="0"') +
+    '</div><button class="small-button" type="submit">افزودن دسته</button></form>') : "";
+  return page("رفتار و انضباط", "ثبت و پیگیری رویدادهای رفتاری در محدوده کلاس‌های مجاز",
+    form + categoryForm + table(["تاریخ", "دانش‌آموز", "کلاس", "درس", "دسته", "عنوان", "نوع", "امتیاز"], safeList(data?.events).map(x => [
+      displayDate(x.event_date), e(people.get(x.student_id)?.full_name || "—"), e(classes.get(x.class_id)?.title || "—"),
+      e(subjects.get(x.subject_id)?.title || "—"), e(categories.find(c => c.id === x.category)?.title || "—"),
+      e(x.title), e(x.event_type), formatNumber(x.points)
+    ]))
+  );
+}
+
+function renderQuestionBank(data) {
+  const core = data?.bootstrap || {}, subjects = safeList(core.subjects);
+  const form = card("ثبت سؤال جدید", '<form data-module-form="bank-question" class="module-form"><div class="module-form-grid">' +
+    select("subject_id", subjects, x => x.title) +
+    select("question_type", ["multiple_choice", "true_false", "short_answer", "essay"], x => ({
+      multiple_choice: "چهارگزینه‌ای", true_false: "صحیح و غلط", short_answer: "پاسخ کوتاه", essay: "تشریحی"
+    })[x]) + field("default_score", "بارم پیش‌فرض", "number", true, 'min="0.01" step="0.01" value="1"') +
+    '</div>' + textarea("question_text", "متن سؤال", true) + textarea("options", "گزینه‌ها (هر گزینه در یک خط؛ برای سؤال عینی)", false) +
+    field("correct_index", "شماره گزینه صحیح (از صفر)", "number", false, 'min="0" step="1" value="0"') +
+    '<button class="primary-button compact" type="submit">ذخیره سؤال</button></form>');
+  return page("بانک سؤال", "سؤال‌های قابل استفاده در آزمون‌ها؛ دسترسی و مالکیت با RLS کنترل می‌شود.",
+    form + table(["متن سؤال", "درس", "نوع", "بارم"], safeList(data?.questions).map(q => [
+      e(q.question_text), e(subjects.find(s => s.id === q.subject_id)?.title || "—"), e(q.question_type), formatNumber(q.default_score)
+    ]))
   );
 }
 
@@ -491,14 +622,16 @@ export function renderModule(key, data, context) {
   if (key === "classes") return renderClasses(data);
   if (key === "grades") return renderGrades(data, context);
   if (key === "attendance") return renderAttendance(data, context);
+  if (key === "behavior") return renderBehavior(data, context);
   if (key === "exams") return renderExams(data, context);
+  if (key === "question-bank") return renderQuestionBank(data);
   if (key === "exam-session") return renderExamSession(data);
   if (key === "assignments") return renderAssignments(data, context);
   if (key === "timetable") return renderTimetable(data);
   if (key === "calendar") return renderCalendar(data, context);
   if (key === "forms") return renderForms(data);
   if (key === "form-fill") return renderFormFill(data);
-  if (key === "polls") return renderPolls(data);
+  if (key === "polls") return renderPolls(data, context);
   if (key === "poll-results") return renderPollResults(data);
   if (key === "extracurricular") return renderExtracurricular(data, context);
   if (key === "appointments") return renderAppointments(data, context);
