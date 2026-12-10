@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-labelledby="title">
+  <title id="title">School Manager</title>
+  <path fill="#153f38" d="M128 13 224 66v13H32V66z"/>
+  <path fill="#c99a3b" d="m128 37 61 34H67z"/>
+  <path fill="#153f38" d="M43 83h170v91H43z"/>
+  <path fill="#ffffff" d="M61 99h37v31H61zm97 0h37v31h-37z" opacity=".96"/>
+  <path fill="#ffffff" d="M61 140h37v21H61zm97 0h37v21h-37z" opacity=".96"/>
+  <path fill="#c99a3b" d="M116 174v-44a12 12 0 0 1 24 0v44h-24z"/>
+  <path fill="#c99a3b" d="M108 153c0-11 9-20 20-20s20 9 20 20v10h-40z"/>
+  <path fill="#153f38" d="M19 207c35-13 72-13 109 1 37-14 74-14 109-1l-9 22c-32-10-64-9-100 7-36-16-68-17-100-7z"/>
+  <path fill="#c99a3b" d="M128 207c-25-20-54-29-86-27 31 9 56 22 86 41 30-19 55-32 86-41-32-2-61 7-86 27z"/>
+  <path fill="#188d80" d="M128 221c-27-15-53-22-81-21 27 7 52 16 81 30 29-14 54-23 81-30-28-1-54 6-81 21z"/>
+  <path fill="#153f38" d="M128 23v-9h7v13z"/>
+  <path fill="#c99a3b" d="M135 15h33l-7 12h-26z"/>
+</svg>

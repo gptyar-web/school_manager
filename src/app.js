@@ -1,0 +1,394 @@
+import { getSupabase } from "./lib/supabase.js";
+import {
+  signIn, getMyContext, getCurrentSession, getCurrentUser, getMfaAssurance,
+  getVerifiedTotpFactors, verifyManagerTotp, changeInitialPassword, signOut
+} from "./services/auth.js";
+import { loadDashboard, loadNotifications, markNotificationRead } from "./services/dashboard.js";
+import { roleLabel } from "./domain/permissions.js";
+import { escapeHtml, formatDateTime, formatNumber } from "./utils/format.js";
+import { config } from "../config.js";
+
+const root = document.getElementById("app");
+const state = {
+  user: null, session: null, context: null, dashboard: null, dashboardError: "",
+  notifications: [], notificationError: "", showNotifications: false, loading: false,
+  loginError: "", mfaError: "", mfaFactors: [], sidebarOpen: false, theme: "light",
+  toast: "", view: "login"
+};
+
+const ICONS = {
+  school: '<path d="M3 10.5 12 4l9 6.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 19.5z"/><path d="M9 21v-6h6v6M8 10h.01M16 10h.01"/>',
+  grid: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+  users: '<path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="10" cy="7" r="4"/><path d="M20 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+  teacher: '<path d="M4 20h16M6 17V5l6-2 6 2v12M9 9h6M9 13h6"/><path d="M10 20v-3h4v3"/>',
+  calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>',
+  bell: '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/>',
+  moon: '<path d="M20.9 13A9 9 0 0 1 11 3.1 9 9 0 1 0 20.9 13Z"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/>',
+  logout: '<path d="M10 17l5-5-5-5M15 12H3"/><path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6"/>',
+  menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+  eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
+  lock: '<rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>',
+  check: '<path d="m5 12 4 4L19 6"/>',
+  x: '<path d="m18 6-12 12M6 6l12 12"/>'
+};
+
+function icon(name) {
+  return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICONS[name] || ICONS.grid) + "</svg>";
+}
+
+function setTheme(theme) {
+  state.theme = theme;
+  document.documentElement.dataset.theme = theme;
+  try { localStorage.setItem("school-manager-theme", theme); } catch {}
+}
+
+function showToast(message) {
+  state.toast = message;
+  render();
+  window.clearTimeout(showToast.timer);
+  showToast.timer = window.setTimeout(() => {
+    state.toast = "";
+    render();
+  }, 3200);
+}
+
+function renderLoading(message = "در حال دریافت اطلاعات…") {
+  root.innerHTML = '<main class="boot-screen"><img src="./assets/logo.svg" alt="" width="64" height="64"><span>' + escapeHtml(message) + "</span></main>";
+}
+
+function renderLogin() {
+  root.innerHTML = '<main class="login-page">' +
+    '<section class="login-panel"><div class="login-card">' +
+      '<div class="brand"><img src="./assets/logo.svg" alt="نشان مدرسه"><div><div class="brand-name">' + escapeHtml(config.schoolName) + '</div><div class="brand-subtitle">محیط یکپارچه آموزش و مدیریت</div></div></div>' +
+      '<div class="login-heading"><h1>ورود به سامانه</h1><p>شناسه کاربری و رمز عبور حساب مدرسه را وارد کنید.</p></div>' +
+      (state.loginError ? '<div class="notice error" role="alert">' + escapeHtml(state.loginError) + "</div>" : "") +
+      '<form id="login-form" autocomplete="on">' +
+        '<label class="field">نام کاربری یا کد ملی<span class="input-wrap">' + icon("users") + '<input name="identifier" dir="ltr" autocomplete="username" required maxlength="80" placeholder="نام کاربری یا کد ملی"></span></label>' +
+        '<label class="field">رمز عبور<span class="input-wrap">' + icon("lock") + '<input id="login-password" name="password" dir="ltr" type="password" autocomplete="current-password" required maxlength="128" placeholder="رمز عبور"><button class="input-action" type="button" data-action="toggle-password" aria-label="نمایش یا مخفی کردن رمز">' + icon("eye") + "</button></span></label>" +
+        '<button class="primary-button" type="submit" ' + (state.loading ? "disabled" : "") + '>' + (state.loading ? "در حال ورود…" : "ورود امن به سامانه") + "</button>" +
+      "</form>" +
+      '<p class="login-footnote">در صورت نداشتن اطلاعات ورود یا مشاهده خطای دسترسی، با مدیر مدرسه تماس بگیرید.</p>' +
+    "</div></section>" +
+    '<aside class="login-visual"><div class="visual-copy"><h2>مدیریت هوشمند،<br>آموزش یکپارچه</h2><p>پرونده آموزشی، امور اجرایی، برنامه‌ها و ارتباطات مدرسه در یک محیط امن و یکپارچه.</p></div><img class="visual-logo" src="./assets/logo.svg" alt=""><div class="visual-footer">School Manager · نسخه در حال توسعه</div></aside>' +
+    "</main>";
+}
+
+function renderAccessState() {
+  const pending = state.context?.access_state === "pending_review";
+  const disabled = state.context?.access_state === "disabled";
+  const title = disabled ? "حساب کاربری غیرفعال است" : pending ? "حساب در انتظار تأیید است" : "دسترسی این حساب هنوز تعریف نشده است";
+  const message = disabled
+    ? "این حساب در سامانه غیرفعال شده است. برای بررسی وضعیت با مدیر مدرسه تماس بگیرید."
+    : pending
+      ? "نقش مدیریتی این حساب هنوز تأیید نشده است. تا پایان بررسی، دسترسی مدیریتی فعال نخواهد شد."
+      : "ورود انجام شد، اما برای این حساب هنوز نقش معتبر در سامانه مرکزی ثبت نشده است. هیچ اطلاعاتی نمایش داده نمی‌شود.";
+  root.innerHTML = '<main class="center-page"><section class="center-card"><img src="./assets/logo.svg" alt=""><h1>' + title + '</h1><p>' + message + '</p><button class="primary-button" data-action="logout">خروج از حساب</button></section></main>';
+}
+
+function renderMfa() {
+  const hasFactor = state.mfaFactors.length > 0;
+  root.innerHTML = '<main class="center-page"><section class="center-card"><img src="./assets/logo.svg" alt=""><h1>تأیید دومرحله‌ای مدیر</h1>' +
+    '<p>برای دسترسی مدیریتی، سطح اطمینان AAL2 الزامی است. این کنترل در سمت سرور نیز اعمال می‌شود.</p>' +
+    (state.mfaError ? '<div class="notice error">' + escapeHtml(state.mfaError) + "</div>" : "") +
+    (hasFactor
+      ? '<form id="mfa-form"><label class="field">کد شش‌رقمی برنامه احراز هویت<span class="input-wrap">' + icon("lock") + '<input name="code" inputmode="numeric" autocomplete="one-time-code" dir="ltr" maxlength="8" required></span></label><button class="primary-button" type="submit">تأیید و ادامه</button></form>'
+      : '<div class="notice warning">برای این حساب عامل TOTP تأییدشده‌ای پیدا نشد. ابتدا MFA را در Supabase Auth برای حساب مدیر فعال کنید؛ تا آن زمان دسترسی مدیریتی مسدود می‌ماند.</div>') +
+    '<button class="text-button" data-action="logout">خروج از حساب</button></section></main>';
+}
+
+function renderPasswordChange() {
+  root.innerHTML = '<main class="center-page"><section class="center-card"><img src="./assets/logo.svg" alt=""><h1>تغییر رمز عبور اولیه</h1><p>برای ادامه استفاده از سامانه، رمز اولیه را با رمز جدید و قوی جایگزین کنید.</p>' +
+    (state.loginError ? '<div class="notice error">' + escapeHtml(state.loginError) + "</div>" : "") +
+    '<form id="password-form">' +
+      '<label class="field">رمز فعلی<span class="input-wrap">' + icon("lock") + '<input name="current_password" type="password" autocomplete="current-password" required></span></label>' +
+      '<label class="field">رمز جدید<span class="input-wrap">' + icon("lock") + '<input name="new_password" type="password" autocomplete="new-password" minlength="8" required></span></label>' +
+      '<label class="field">تکرار رمز جدید<span class="input-wrap">' + icon("lock") + '<input name="confirm_password" type="password" autocomplete="new-password" minlength="8" required></span></label>' +
+      '<button class="primary-button" type="submit">ثبت رمز جدید</button>' +
+    '</form><button class="text-button" data-action="logout">خروج از حساب</button></section></main>';
+}
+
+function statCard(label, value, iconName, detail) {
+  return '<article class="stat-card"><div class="stat-top"><span>' + escapeHtml(label) + '</span><span class="stat-icon">' + icon(iconName) + '</span></div><div class="stat-value">' + formatNumber(value) + '</div><div class="stat-detail">' + escapeHtml(detail || "آخرین داده ثبت‌شده در سامانه") + "</div></article>";
+}
+
+function renderDashboard() {
+  const profile = state.context?.profile || {};
+  if (profile.source_system === "kh2") {
+    return '<section class="page-heading"><div><h1>داشبورد</h1><p>خوش آمدید، ' + escapeHtml(state.context.display_name || profile.full_name || "کاربر مدرسه") + '</p></div><div class="date-pill">' + escapeHtml(new Intl.DateTimeFormat("fa-IR-u-ca-persian", { dateStyle: "full", timeZone: config.timeZone }).format(new Date())) + '</div></section>' +
+      '<div class="notice">هویت و نقش این حساب از سامانه اجرایی تأیید شده است. داشبورد اختصاصی و اتصال ماژول‌های اجرایی در مرحله بعدی توسعه قرار دارد؛ تا آن زمان اطلاعات آموزشی خارج از مجوز این حساب نمایش داده نمی‌شود.</div>';
+  }
+  const stats = state.dashboard?.stats || {};
+  const cards = [
+    statCard("دانش‌آموزان", stats.students, "users", "پرونده‌های آموزشی"),
+    statCard("دبیران", stats.teachers, "teacher", "حساب‌های دبیر"),
+    statCard("کلاس‌ها", stats.classes, "school", "کلاس‌های قابل مشاهده"),
+    statCard("غیبت‌های امروز", stats.absences_today, "calendar", "بر اساس حضور و غیاب آموزشی"),
+    statCard("آزمون‌های فعال", stats.exams, "check", "آزمون‌های منتشرشده"),
+    statCard("تکالیف فعال", stats.homework, "grid", "تکالیف دارای مهلت آینده")
+  ].join("");
+  return '<section class="page-heading"><div><h1>داشبورد مرکزی</h1><p>خلاصه وضعیت آموزشی و اجرایی مدرسه</p></div><div class="date-pill">' + escapeHtml(new Intl.DateTimeFormat("fa-IR-u-ca-persian", { dateStyle: "full", timeZone: config.timeZone }).format(new Date())) + '</div></section>' +
+    (state.dashboardError ? '<div class="notice error">دریافت آمار از پایگاه داده انجام نشد: ' + escapeHtml(state.dashboardError) + "</div>" : "") +
+    '<section class="stats-grid" aria-label="آمار سامانه">' + cards + "</section>" +
+    '<section class="dashboard-note">آمار این صفحه از RPC موجود Supabase دریافت می‌شود. بخش‌های آموزشی، اجرایی و ارتباطی به‌صورت مرحله‌ای و پس از آزمون مجوزها به این داشبورد افزوده خواهند شد.</section>';
+}
+
+function renderNotificationsPanel() {
+  if (!state.showNotifications) return "";
+  const unread = state.notifications.filter(item => !item.read_at).length;
+  const rows = state.notifications.length
+    ? state.notifications.map(item => '<article class="notification-row ' + (!item.read_at ? "unread" : "") + '"><strong>' + escapeHtml(item.title || "اعلان مدرسه") + '</strong><p>' + escapeHtml(item.body || "") + '</p><time>' + escapeHtml(formatDateTime(item.created_at, config.timeZone)) + '</time>' +
+      (!item.read_at ? '<button class="text-button" data-action="mark-notification" data-id="' + escapeHtml(item.id) + '">علامت‌گذاری به‌عنوان خوانده‌شده</button>' : "") + "</article>").join("")
+    : '<div class="empty-state">اعلان خوانده‌نشده‌ای وجود ندارد.</div>';
+  return '<aside class="notifications-panel" aria-label="مرکز اعلان‌ها"><div class="notifications-head"><h2>اعلان‌ها (' + formatNumber(unread) + ' خوانده‌نشده)</h2><button class="text-button" data-action="mark-all">خواندن همه</button></div>' + rows + "</aside>";
+}
+
+function renderShell() {
+  const name = state.context?.display_name || state.context?.profile?.full_name || state.user?.email || "کاربر مدرسه";
+  const role = roleLabel(state.context);
+  const unread = state.notifications.filter(item => !item.read_at).length;
+  const initial = String(name).trim().charAt(0) || "م";
+  root.innerHTML = '<div class="app-layout ' + (state.sidebarOpen ? "sidebar-open" : "") + '">' +
+    '<aside class="sidebar"><div class="sidebar-brand"><img src="./assets/logo.svg" alt=""><div><strong>School Manager</strong><small>سامانه جامع مدیریت مدرسه</small></div></div>' +
+      '<div><div class="nav-label">منوی اصلی</div><div class="nav-item active">' + icon("grid") + '<span>داشبورد</span></div></div>' +
+      '<div><div class="nav-label">ماژول‌های سامانه</div><div class="nav-muted">مدیریت دانش‌آموزان، دبیران، کلاس‌ها، نمرات، حضور و غیاب، تأخیرها، آزمون‌ها و ارتباطات پس از تکمیل اتصال و آزمون مجوزها فعال می‌شوند.</div></div>' +
+      '<div class="sidebar-bottom">نسخه در حال توسعه<br>تمام دسترسی‌ها در Supabase کنترل می‌شوند.</div></aside>' +
+    '<main class="main-area"><header class="topbar"><div style="display:flex;align-items:center;gap:12px"><button class="icon-button mobile-menu" data-action="sidebar" aria-label="باز کردن منو">' + icon("menu") + '</button><div><div class="topbar-title">داشبورد مدرسه</div><div class="topbar-subtitle">' + escapeHtml(config.schoolName) + '</div></div></div>' +
+      '<div class="topbar-actions"><button class="icon-button" data-action="notifications" aria-label="اعلان‌ها">' + icon("bell") + (unread ? '<span class="notification-count">' + formatNumber(unread) + "</span>" : "") + '</button><button class="icon-button" data-action="theme" aria-label="تغییر پوسته">' + icon(state.theme === "dark" ? "sun" : "moon") + '</button><div class="user-chip"><span class="avatar">' + escapeHtml(initial) + '</span><span><strong>' + escapeHtml(name) + '</strong><small>' + escapeHtml(role) + '</small></span></div><button class="icon-button" data-action="logout" aria-label="خروج">' + icon("logout") + "</button></div></header>" +
+      '<div class="content">' + renderDashboard() + "</div>" + renderNotificationsPanel() +
+    "</main></div>" + (state.toast ? '<div class="toast" role="status">' + escapeHtml(state.toast) + "</div>" : "");
+}
+
+function render() {
+  if (state.view === "loading") return renderLoading();
+  if (state.view === "login") return renderLogin();
+  if (state.view === "access") return renderAccessState();
+  if (state.view === "mfa") return renderMfa();
+  if (state.view === "password") return renderPasswordChange();
+  return renderShell();
+}
+
+async function loadWorkspace() {
+  state.view = "loading";
+  render();
+  state.dashboard = null;
+  state.dashboardError = "";
+  state.notifications = [];
+  state.notificationError = "";
+  if (state.context?.profile?.source_system === "kh2") {
+    state.view = "shell";
+    render();
+    return;
+  }
+  const results = await Promise.allSettled([loadDashboard(), loadNotifications(8)]);
+  if (results[0].status === "fulfilled") state.dashboard = results[0].value;
+  else state.dashboardError = results[0].reason?.message || "خطای نامشخص";
+  if (results[1].status === "fulfilled") state.notifications = results[1].value;
+  else state.notificationError = results[1].reason?.message || "خطای نامشخص";
+  state.view = "shell";
+  render();
+}
+
+async function applyAccessGates() {
+  if (!state.context || state.context.access_state !== "active") {
+    state.view = "access";
+    render();
+    return;
+  }
+  const isManager = (state.context.roles || []).some(role => role.role_key === "manager");
+  if (isManager) {
+    const assurance = await getMfaAssurance();
+    if (assurance?.currentLevel !== "aal2") {
+      state.mfaFactors = await getVerifiedTotpFactors();
+      state.view = "mfa";
+      render();
+      return;
+    }
+  }
+  if (state.context.profile?.must_change_password) {
+    state.loginError = "";
+    state.view = "password";
+    render();
+    return;
+  }
+  await loadWorkspace();
+}
+
+async function loadAuthenticatedUser(user, context) {
+  state.user = user;
+  state.context = context || await getMyContext(user);
+  await applyAccessGates();
+}
+
+async function handleLogin(form) {
+  const data = new FormData(form);
+  state.loading = true;
+  state.loginError = "";
+  render();
+  try {
+    const result = await signIn(data.get("identifier"), data.get("password"));
+    state.session = (await getCurrentSession());
+    await loadAuthenticatedUser(result.user, result.context);
+  } catch (error) {
+    state.loading = false;
+    state.loginError = friendlyError(error);
+    state.view = "login";
+    render();
+  }
+}
+
+async function handleMfa(form) {
+  const data = new FormData(form);
+  state.mfaError = "";
+  try {
+    await verifyManagerTotp(data.get("code"));
+    await loadWorkspace();
+  } catch (error) {
+    state.mfaError = friendlyError(error);
+    state.view = "mfa";
+    render();
+  }
+}
+
+async function handlePasswordChange(form) {
+  const data = new FormData(form);
+  const currentPassword = String(data.get("current_password") || "");
+  const newPassword = String(data.get("new_password") || "");
+  const confirmation = String(data.get("confirm_password") || "");
+  if (newPassword.length < 8) {
+    state.loginError = "رمز جدید باید حداقل ۸ نویسه داشته باشد.";
+    render();
+    return;
+  }
+  if (newPassword !== confirmation) {
+    state.loginError = "تکرار رمز جدید با رمز واردشده یکسان نیست.";
+    render();
+    return;
+  }
+  if (newPassword === currentPassword) {
+    state.loginError = "رمز جدید باید با رمز فعلی متفاوت باشد.";
+    render();
+    return;
+  }
+  state.loginError = "";
+  try {
+    await changeInitialPassword(currentPassword, newPassword);
+    state.context = await getMyContext(state.user);
+    showToast("رمز عبور با موفقیت تغییر کرد.");
+    await applyAccessGates();
+  } catch (error) {
+    state.loginError = friendlyError(error);
+    state.view = "password";
+    render();
+  }
+}
+
+function friendlyError(error) {
+  const code = error?.message || error?.code || "";
+  const map = {
+    AUTH_USER_UNAVAILABLE: "اعتبارسنجی حساب انجام نشد. دوباره وارد شوید.",
+    SUPABASE_SDK_UNAVAILABLE: "کتابخانه اتصال به Supabase بارگیری نشد. اتصال اینترنت را بررسی کنید.",
+    SUPABASE_CONFIG_MISSING: "تنظیمات اتصال Supabase کامل نیست.",
+    MFA_FACTOR_MISSING: "برای حساب مدیر عامل MFA تأییدشده وجود ندارد.",
+    MFA_REQUIRED: "برای ادامه، تأیید دومرحله‌ای مدیر الزامی است.",
+    ACCOUNT_NOT_READY: "ابتدا رمز اولیه حساب را تغییر دهید.",
+    WRONG_PASSWORD: "رمز فعلی صحیح نیست.",
+    WEAK_PASSWORD: "رمز جدید ضعیف است یا با رمز فعلی/کد ملی یکسان است.",
+    PASSWORD_UPDATE_FAILED: "تغییر رمز در سرور انجام نشد."
+  };
+  if (map[code]) return map[code];
+  if (/failed to fetch|network/i.test(code)) return "ارتباط با سرور برقرار نشد. اتصال شبکه را بررسی کنید.";
+  return code || "عملیات انجام نشد. دوباره تلاش کنید.";
+}
+
+async function handleClick(event) {
+  const button = event.target.closest("[data-action]");
+  if (!button) return;
+  const action = button.dataset.action;
+  try {
+    if (action === "toggle-password") {
+      const input = document.getElementById("login-password");
+      if (input) input.type = input.type === "password" ? "text" : "password";
+    } else if (action === "logout") {
+      await signOut();
+      state.user = null; state.session = null; state.context = null;
+      state.view = "login"; state.loginError = ""; state.loading = false;
+      render();
+    } else if (action === "theme") {
+      setTheme(state.theme === "dark" ? "light" : "dark");
+      render();
+    } else if (action === "sidebar") {
+      state.sidebarOpen = !state.sidebarOpen;
+      render();
+    } else if (action === "notifications") {
+      state.showNotifications = !state.showNotifications;
+      render();
+    } else if (action === "mark-all") {
+      await markNotificationRead(null);
+      state.notifications = await loadNotifications(8);
+      state.showNotifications = true;
+      showToast("اعلان‌ها به‌روزرسانی شدند.");
+    } else if (action === "mark-notification") {
+      await markNotificationRead(button.dataset.id);
+      state.notifications = await loadNotifications(8);
+      state.showNotifications = true;
+      render();
+    }
+  } catch (error) {
+    state.toast = friendlyError(error);
+    render();
+  }
+}
+
+async function handleSubmit(event) {
+  const form = event.target;
+  if (!(form instanceof HTMLFormElement)) return;
+  if (form.id === "login-form") {
+    event.preventDefault();
+    await handleLogin(form);
+  } else if (form.id === "mfa-form") {
+    event.preventDefault();
+    await handleMfa(form);
+  } else if (form.id === "password-form") {
+    event.preventDefault();
+    await handlePasswordChange(form);
+  }
+}
+
+async function mountApp() {
+  try {
+    getSupabase();
+    try {
+      const savedTheme = localStorage.getItem("school-manager-theme");
+      if (savedTheme === "dark" || savedTheme === "light") state.theme = savedTheme;
+    } catch {}
+    setTheme(state.theme);
+    root.addEventListener("click", handleClick);
+    root.addEventListener("submit", handleSubmit);
+    const supabase = getSupabase();
+    supabase.auth.onAuthStateChange((event, session) => {
+      if (event === "SIGNED_OUT") {
+        state.user = null; state.session = null; state.context = null;
+        state.view = "login"; state.loginError = ""; render();
+      } else if (event === "TOKEN_REFRESHED") {
+        state.session = session;
+      }
+    });
+    const session = await getCurrentSession();
+    if (!session) {
+      state.view = "login";
+      render();
+      return;
+    }
+    state.session = session;
+    const user = await getCurrentUser();
+    const context = await getMyContext(user);
+    await loadAuthenticatedUser(user, context);
+  } catch (error) {
+    state.view = "login";
+    state.loginError = friendlyError(error);
+    render();
+  }
+}
+
+export { mountApp };
